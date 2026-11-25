@@ -29,6 +29,52 @@ def command(args, **kwargs):
 
 with tempfile.TemporaryDirectory(prefix='proarch-verify-') as temporary:
     work = Path(temporary)
+    hyprland_fixture = work / 'hyprland'
+    hyprland_fixture.mkdir()
+    hyprctl = hyprland_fixture / 'hyprctl'
+    hyprctl.write_text('''#!/bin/sh
+[ "$HYPRLAND_INSTANCE_SIGNATURE" = fixture-instance ] || exit 1
+printf '%s\\n' "$1" >> "$HYPRLAND_TEST_LOG"
+''')
+    hyprctl.chmod(0o755)
+    hyprland_log = hyprland_fixture / 'commands'
+    hyprland_play = hyprland_fixture / 'reload.yml'
+    hyprland_play.write_text(f"""---
+- hosts: all
+  gather_facts: false
+  vars:
+    has_hyprland_session: true
+    target_user: {os.getuid()}
+    target_uid: {os.getuid()}
+    snapper_bootloader: fixture-stop
+  environment:
+    PATH: "{hyprland_fixture}:{{{{ lookup('env', 'PATH') }}}}"
+    HYPRLAND_TEST_LOG: "{hyprland_log}"
+  tasks:
+    - name: Gather facts with a Hyprland session
+      ansible.builtin.setup:
+        gather_subset: [min]
+      environment:
+        HYPRLAND_INSTANCE_SIGNATURE: fixture-instance
+    # Stop after the real mount probe without requiring a particular root filesystem.
+    - block:
+        - ansible.builtin.import_tasks: "{ROOT / 'tasks/features/snapper_preflight.yml'}"
+      rescue:
+        - ansible.builtin.assert:
+            that: ansible_failed_task.name in ['Require a Btrfs root filesystem for Snapper',
+                                               'Validate the Snapper bootloader setting']
+    - name: Notify the reload handler
+      ansible.builtin.debug:
+        msg: Simulate a personal configuration change
+      changed_when: true
+      notify: Reload Hyprland
+  handlers:
+    - ansible.builtin.import_tasks: "{ROOT / 'handlers/main.yml'}"
+""")
+    command(['env', '-u', 'HYPRLAND_INSTANCE_SIGNATURE', 'ansible-playbook',
+             str(hyprland_play), '-i', 'localhost,', '-c', 'local', '-e', 'ansible_become=false'])
+    assert hyprland_log.read_text().splitlines() == ['reload', 'configerrors']
+
     bootloader_probe = runpy.run_path(str(ROOT / 'files/snapper/detect-bootloader.py'))
     efi_entries = r"""
 BootOrder: 0001,0002,0003
@@ -254,11 +300,15 @@ dofile(arg[1] .. '/.config/hypr/bindings.lua')
 assert(bindings['SUPER + R'].description == 'Reload browser tab')
 assert(bindings['SUPER + F'].description == 'Local find')
 assert(bindings['SUPER + e'].action == arg[2])
+local clipboard = bindings['SUPER + SHIFT + V'].action
+assert((type(clipboard) == 'table' and clipboard.panel or clipboard) == arg[3])
 ''')
-            command(['lua', str(bindings_runner), str(bindings_home), 'vicinae toggle'])
+            command(['lua', str(bindings_runner), str(bindings_home), 'vicinae toggle',
+                     'vicinae vicinae://launch/clipboard/history'])
             run(bindings_config | {'feature_overrides': {'vicinae': False}})
             assert local_bindings.read_bytes() == expected
-            command(['lua', str(bindings_runner), str(bindings_home), 'omarchy-menu toggle root'])
+            command(['lua', str(bindings_runner), str(bindings_home), 'omarchy-menu toggle root',
+                     'omarchy.clipboard'])
 
     # Personal wallpapers must appear in the native per-theme selector, including
     # after a theme change, without changing Omarchy's generated backgrounds.
@@ -649,19 +699,6 @@ exit 0
                       'dock': {'autohide': False, 'pinned': ['system-app'], 'size': 48}}
     (fake_native / 'config/omarchy').mkdir(parents=True)
     (fake_native / 'config/omarchy/shell.json').write_text(json.dumps(shell_defaults))
-    stock_bar = fake_native / 'shell/plugins/bar'
-    stock_bar.mkdir(parents=True)
-    # Reconstruct the old side of the patch as a stand-in for the package's QML.
-    stock_lines = []
-    for line in (ROOT / 'files/omarchy/bar/indicators-hover.patch').read_text().splitlines()[2:]:
-        if line.startswith('@@'):
-            start = int(re.match(r'@@ -(\d+)', line)[1])
-            stock_lines.extend([''] * (start - len(stock_lines) - 1))
-        elif line.startswith((' ', '-')):
-            stock_lines.append(line[1:])
-    stock_qml = '\n'.join(stock_lines) + '\n'
-    (stock_bar / 'Bar.qml').write_text(stock_qml)
-    (stock_bar / 'BarModel.js').write_text('// Installed model\n')
     shell_play = work / 'shell-preferences.yml'
     shell_play.write_text(json.dumps([{
         'name': 'Verify desktop configuration preserves host fonts, monitors and theme',
@@ -678,8 +715,7 @@ exit 0
                   {'ansible.builtin.import_tasks': str(ROOT / 'tasks/desktop/omarchy/hyprland.yml')},
                   {'ansible.builtin.import_tasks': str(ROOT / 'tasks/desktop/omarchy/shell.yml')}],
         'handlers': [{'name': name, 'ansible.builtin.debug': {'msg': 'Fixture only'}}
-                     for name in ['Reload Hyprland', 'Synchronize Omarchy bar appearance',
-                                  'Rescan Omarchy plugins']],
+                     for name in ['Reload Hyprland', 'Synchronize Omarchy bar appearance']],
     }]))
     shell_cmd = ['ansible-playbook', str(shell_play), '-i', 'localhost,', '-c', 'local',
              '-e', json.dumps({'ansible_become': False, 'desktop_profile': 'omarchy',
@@ -705,7 +741,7 @@ exit 0
     shell_json = app_home / '.config/omarchy/shell.json'
     shell_data = json.loads(shell_json.read_text())
     assert shell_data['bar'] == {
-        'background': 'glassy', 'position': 'bottom', 'id': 'proarch.bar',
+        'background': 'glassy', 'position': 'bottom',
         'layout': {'left': ['omarchy.menu', 'omarchy.workspaces', indicators, 'user.widget'],
                    'centerBegin': [], 'center': [], 'centerEnd': [],
                    'right': [managed_tray, weather, clock], 'tray': ['user.tray']},
@@ -716,19 +752,14 @@ exit 0
     ]
     assert shell_data['disabledPlugins'] == ['omarchy.dock']
     assert shell_data['cloneSourceRestores'] == ['harryxu.dogedock']
-    plugin_bar = app_home / '.config/omarchy/plugins/proarch.bar'
-    assert json.loads((plugin_bar / 'manifest.json').read_text())['id'] == 'proarch.bar'
-    assert 'layoutWidgets.sections.left.some' in (plugin_bar / 'Bar.qml').read_text()
-    assert (plugin_bar / 'BarModel.js').read_bytes() == (stock_bar / 'BarModel.js').read_bytes()
-    assert (stock_bar / 'Bar.qml').read_text() == stock_qml
-    # Migrate the previous layout, with the indicators already on the right.
-    shell_data['bar']['id'] = 'harry.bar'
+    # Move indicators from the previous layout while preserving the selected bar.
+    shell_data['bar']['id'] = 'user.bar'
     shell_data['bar']['layout']['left'].remove(indicators)
     shell_data['bar']['layout']['right'].insert(1, indicators)
     shell_json.write_text(json.dumps(shell_data))
     command(shell_cmd)
     shell_data = json.loads(shell_json.read_text())
-    assert shell_data['bar']['id'] == 'proarch.bar'
+    assert shell_data['bar']['id'] == 'user.bar'
     assert shell_data['bar']['layout']['left'][2] == indicators
     assert shell_data['bar']['layout']['right'] == [managed_tray, weather, clock]
     shell_data['bar']['layout']['right'].remove(clock)
@@ -751,7 +782,7 @@ exit 0
             {'id': 'fixture.new', 'repo': 'unused'},
         ],
     }})]
-    shell_data['bar'] = {'background': 'opaque', 'position': 'left',
+    shell_data['bar'] = {'background': 'opaque', 'position': 'left', 'id': 'user.bar',
                          'layout': {'center': [{'id': 'user.clock', 'format': 'HH:mm'}],
                                     'right': ['omarchy.agents']},
                          'user-option': {'enabled': True}}

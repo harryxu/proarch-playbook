@@ -36,6 +36,12 @@ Run syntax checks for both profiles and `python3 tests/verify.py`.
 The integration suite operates only in disposable directories under `/tmp`.
 A full playbook run changes the host; use `test.yml` for prerequisite checks.
 
+## Project rules
+
+You may write files in the project directory and the system temporary directory (such as `/tmp`) without prior approval. Before creating, modifying, moving, or deleting files elsewhere, tell the user which paths and operations are involved and obtain their explicit approval. This rule also applies to indirect changes through symlinks, scripts, or commands.
+
+
+
 ## Agent skills
 
 ### Omarchy workaround retirement
