@@ -187,11 +187,18 @@ values take precedence over both.
 
 ## Configuration ownership
 
-Shared dotconfig initializes `~/.config` as a Git working tree from
-`harryxu/dotconfig` and tracks `origin/main` by default. The first checkout
-forces Git to replace conflicting files at tracked paths without backups.
-When `~/.config/.git` already exists, the playbook skips Git setup. Use Git
-in `~/.config` to manage later updates.
+When `~/.config/.git` already exists, the playbook skips the entire dotconfig
+installer. Use Git in `~/.config` to manage later updates.
+
+On first deployment, the playbook runs the upstream installer as the target
+user. It checks out `origin/main` from `harryxu/dotconfig` into `~/.config`
+and can overwrite existing files at tracked paths without backups. It also
+applies shared Zed settings, sets up a prek post-commit hook, installs Starship
+if needed, and sets fish as the login shell. See the
+[upstream installation instructions](https://github.com/harryxu/dotconfig#installation).
+
+If the installer fails after creating `.git`, the playbook saves that Git
+metadata in `~/.proarch-dotconfig-failed.*/.git` so the next run can retry.
 
 Each path has one owner: shared dotconfig manages application preferences;
 the desktop profile manages its overrides; Omarchy owns packaged defaults
@@ -431,6 +438,27 @@ ansible-playbook main.yml --syntax-check -e desktop_profile=omarchy
 ansible-lint --offline
 python3 tests/verify.py
 ```
+
+For a focused change, pass one or more group names to the integration runner.
+Omit the names to run the full suite.
+
+```sh
+python3 tests/verify.py --list
+python3 tests/verify.py bindings
+python3 tests/verify.py bindings keyboard
+```
+
+| Changed configuration | Test group |
+| --- | --- |
+| Shared or desktop defaults, host overrides, feature validation | `config` |
+| Omarchy keybindings or floating-window overrides | `bindings` |
+| Omarchy keyboard mappings or device overrides | `keyboard` |
+| Omarchy autostart template | `autostart` |
+| Omarchy Shell preferences, wallpapers, app theme protection, or plugin installation | `shell`, `wallpapers`, `app-themes`, or `omarchy-plugins`, respectively |
+| Hyprland reload handler or Snapper preflight | `hyprland-reload` |
+| Snapper bootloader detection or T2 LUKS keyboard drop-in | `snapper` or `t2-keyboard`, respectively |
+| KDE theme sources or xremap | `kde-themes` or `xremap`, respectively |
+| Dotconfig, SDDM autologin, or systemd user services | `dotconfig`, `sddm`, or `user-service`, respectively |
 
 The integration checks use disposable local Git repositories and homes under
 `/tmp`. They cover required selection, both profiles, override precedence,
