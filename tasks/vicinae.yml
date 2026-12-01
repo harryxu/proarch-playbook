@@ -1,11 +1,57 @@
 ---
-- name: Install Vicinae from AUR
-  kewlfft.aur.aur:
-    use: yay
-    state: present
-    name: vicinae-bin
+- name: Check for an existing packaged Vicinae installation
+  ansible.builtin.stat:
+    path: /usr/bin/vicinae
+    follow: true
+  register: vicinae_packaged
+
+- name: Install Vicinae with the official script when needed
   become: true
-  become_user: aur_builder
+  when: not (vicinae_packaged.stat.executable | default(false))
+  block:
+    - name: Install the Vicinae script dependencies
+      community.general.pacman:
+        name: [curl, jq]
+        state: present
+
+    - name: Download and run the official Vicinae installer
+      ansible.builtin.command:
+        # The installer uses fixed filenames under /tmp. Isolate them from other users.
+        argv:
+          - systemd-run
+          - --unit=proarch-vicinae-install
+          - --pipe
+          - --collect
+          - --property=PrivateTmp=yes
+          # The installer reads HOME even when installing system-wide.
+          - --property=SetLoginEnvironment=yes
+          - --setenv=TERM=dumb
+          - --expand-environment=no
+          - /bin/bash
+          - -euc
+          - |
+            arch=$(uname -m)
+            case "$arch" in
+              x86_64|aarch64) ;;
+              *)
+                printf 'Unsupported Vicinae AppImage architecture: %s\n' "$arch" >&2
+                exit 1
+                ;;
+            esac
+
+            workdir=$(mktemp -d)
+            trap 'rm -rf -- "$workdir"' EXIT
+            installer="$workdir/install.sh"
+            appimage="$workdir/Vicinae-$arch.AppImage"
+
+            curl --fail --silent --show-error --location --retry 2 --output "$installer" \
+              https://vicinae.com/install
+            # Use GitHub's direct release download to avoid the rate-limited API lookup.
+            curl --fail --silent --show-error --location --retry 2 --output "$appimage" \
+              "https://github.com/vicinaehq/vicinae/releases/latest/download/Vicinae-$arch.AppImage"
+            /bin/bash "$installer" --prefix /usr/local --appimage "$appimage"
+        expand_argument_vars: false
+        creates: /usr/local/lib/systemd/user/vicinae.service
 
 - name: Enable the launcher integration
   ansible.builtin.include_tasks: common/user_service.yml
