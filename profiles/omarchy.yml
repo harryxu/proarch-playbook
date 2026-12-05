@@ -12,7 +12,6 @@ packages:
   - python-gobject
 aur_packages: []
 omarchy:
-  version_pattern: ^4\.5\.
   screensaver_enabled: false
   manage_top_bar: true
   disable_agents_panel: true

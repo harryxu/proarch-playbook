@@ -243,14 +243,16 @@ ansible-playbook main.yml --tags removable_storage
 
 ## Captured Omarchy preferences
 
-The profile is based on **Omarchy 4.5.0rc1-1**, using Hyprland Lua and the
-Quickshell `shell.json` layout. Preflight checks the version family and required
-files. Review compatibility before overriding `omarchy_overrides.version_pattern`
-for a newer Omarchy release.
+The Omarchy profile uses Hyprland Lua and the Quickshell `shell.json` layout.
+Preflight checks the Omarchy CLI, required files, and configuration entry points.
+Releases that provide those capabilities pass preflight regardless of their
+version number.
 
 The maintained configuration includes:
 
 - Personal bindings, zero window gaps, resize borders, and DropSpace autostart.
+- Hyprland crash notifications expire after eight seconds and can still open the
+  diagnosis terminal while visible.
 - On floating workspaces, double-click a titlebar to fit that window to the
   display's available area, and double-click again to restore its size and
   position. The maximize button still uses Hyprland's maximize mode.

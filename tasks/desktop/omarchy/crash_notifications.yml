@@ -1,0 +1,47 @@
+---
+- name: Check for the packaged Omarchy crash watcher
+  ansible.builtin.stat:
+    path: /usr/lib/systemd/user/omarchy-crash-watch.service
+  register: omarchy_crash_watch_unit
+
+- name: Configure notifications from the Omarchy crash watcher
+  when: omarchy_crash_watch_unit.stat.exists
+  block:
+    - name: Create the crash watcher override directories
+      ansible.builtin.file:
+        path: "{{ target_home }}/.config/{{ item }}"
+        state: directory
+        mode: '0755'
+      loop:
+        - omarchy/proarch/crash-watch-bin
+        - systemd/user/omarchy-crash-watch.service.d
+
+    - name: Install the crash watcher notification wrapper
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/files/omarchy/crash-watch/omarchy-notification-send"
+        dest: "{{ target_home }}/.config/omarchy/proarch/crash-watch-bin/omarchy-notification-send"
+        mode: '0755'
+      register: omarchy_crash_notification_wrapper
+
+    - name: Limit the wrapper to the crash watcher service
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/files/omarchy/crash-watch/50-proarch-notification-timeout.conf"
+        dest: "{{ target_home }}/.config/systemd/user/omarchy-crash-watch.service.d/50-proarch-notification-timeout.conf"
+        mode: '0644'
+      register: omarchy_crash_watch_drop_in
+
+    - name: Apply the override to a running crash watcher
+      when:
+        - has_graphical_session
+        - not ansible_check_mode
+        - omarchy_crash_notification_wrapper.changed or omarchy_crash_watch_drop_in.changed
+      block:
+        - name: Reload user systemd units
+          ansible.builtin.systemd_service:
+            scope: user
+            daemon_reload: true
+
+        - name: Restart the crash watcher if active
+          ansible.builtin.command:
+            argv: [systemctl, --user, try-restart, omarchy-crash-watch.service]
+          changed_when: true
