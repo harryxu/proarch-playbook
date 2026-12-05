@@ -1,5 +1,6 @@
 local M = {}
 local workspace_tag = "omarchy-floating-workspace"
+local titlebar_tag = "omarchy-titlebar"
 local restore_prefix = "proarch-titlebar-zoom-"
 
 local function set_geometry(window, x, y, width, height)
@@ -13,11 +14,6 @@ function M.toggle(address)
     return
   end
 
-  local monitor = window.monitor
-  if not monitor then
-    return
-  end
-
   local on_floating_workspace = false
   local restore
   for _, tag in ipairs(window.tags) do
@@ -28,6 +24,8 @@ function M.toggle(address)
     end
   end
   if not on_floating_workspace then
+    -- Omarchy 4.6 also draws titlebars on floating windows in tiled workspaces.
+    hl.dispatch(hl.dsp.window.fullscreen({ window = window, mode = "maximized", action = "toggle" }))
     return
   end
 
@@ -36,6 +34,11 @@ function M.toggle(address)
     hl.dispatch(hl.dsp.window.fullscreen({ window = window, mode = "maximized", action = "unset" }))
     return
   elseif window.fullscreen ~= 0 then
+    return
+  end
+
+  local monitor = window.monitor
+  if not monitor then
     return
   end
 
@@ -82,7 +85,12 @@ function M.toggle(address)
 end
 
 local function override_double_click()
-  if hl.plugin.hyprbars and hl.get_config("plugin.hyprbars.workspace_tag") == workspace_tag then
+  if not hl.plugin.hyprbars then
+    return
+  end
+
+  local bar_tag = hl.get_config("plugin.hyprbars.workspace_tag")
+  if bar_tag == titlebar_tag or bar_tag == workspace_tag then
     hl.config({ plugin = { hyprbars = {
       on_double_click = [[hyprctl eval 'require("hypr.floating_titlebar_zoom").toggle("%WINDOW%")']],
     } } })

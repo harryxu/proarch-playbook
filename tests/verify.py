@@ -363,6 +363,7 @@ def verify_bindings(work):
         assert re.search(r'changed=0\b', run(bindings_config)), 'Bindings deployment is not idempotent'
 
         if name == 'personal':
+            command(['lua', str(ROOT / 'tests/floating_titlebar_zoom.lua'), str(zoom)])
             # Refreshing the managed file must preserve subsequent edits, including load order.
             expected += b'-- Edit after deployment.\n'
             local_bindings.write_bytes(expected)
