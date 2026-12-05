@@ -36,3 +36,14 @@
   loop_control:
     label: "{{ item.item.id }}"
   when: not ansible_check_mode
+
+- name: Enable super-switcher macOS shortcuts in Hyprland bindings
+  ansible.builtin.blockinfile:
+    path: "{{ target_home }}/.config/hypr/bindings.lua"
+    marker: '-- {mark} SUPER SWITCHER MACOS SHORTCUTS'
+    block: 'dofile((os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/omarchy/plugins/harryxu.super-switcher/preset-macos.lua")'
+    insertafter: EOF
+    create: true
+    backup: true
+  when: "'harryxu.super-switcher' in (omarchy_settings.plugins | map(attribute='id') | list)"
+  notify: Reload Hyprland

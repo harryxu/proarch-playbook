@@ -1079,9 +1079,14 @@ def verify_omarchy_plugins(work):
         }},
         'environment': git_fixture_environment(plugin_home),
         'tasks': [{'ansible.builtin.import_tasks': str(ROOT / 'tasks/desktop/omarchy/plugins.yml')}],
-        'handlers': [{'name': 'Rescan Omarchy plugins', 'ansible.builtin.debug': {
-            'msg': 'Offline fixture received plugin rescan notification',
-        }}],
+        'handlers': [
+            {'name': 'Rescan Omarchy plugins', 'ansible.builtin.debug': {
+                'msg': 'Offline fixture received plugin rescan notification',
+            }},
+            {'name': 'Reload Hyprland', 'ansible.builtin.debug': {
+                'msg': 'Offline fixture received Hyprland reload notification',
+            }},
+        ],
     }]))
 
     def sync_plugin():
@@ -1110,6 +1115,50 @@ def verify_omarchy_plugins(work):
     # A manually installed plugin need not be a Git checkout.
     (plugin_checkout / '.git').rename(plugin_checkout / '.git.saved')
     assert re.search(r'changed=0\b', sync_plugin())
+
+    # super-switcher appends its macOS preset loader at the end of bindings.lua.
+    switcher_upstream = work / 'switcher-upstream'
+    switcher_upstream.mkdir()
+    command(['git', 'init', '--initial-branch=main', str(switcher_upstream)])
+    (switcher_upstream / 'manifest.json').write_text(json.dumps({'id': 'harryxu.super-switcher'}))
+    (switcher_upstream / 'preset-macos.lua').write_text('preset_loaded = true\n')
+    commit_fixture(switcher_upstream, 'Initial super-switcher fixture')
+    switcher_home = work / 'switcher-home'
+    hypr_dir = switcher_home / '.config/hypr'
+    hypr_dir.mkdir(parents=True)
+    local_bindings = hypr_dir / 'bindings.lua'
+    local_bindings.write_text('-- Personal bindings.\n')
+    switcher_play = work / 'switcher-plugin.yml'
+    switcher_play.write_text(json.dumps([{
+        'name': 'Verify super-switcher macOS shortcuts in a disposable home',
+        'hosts': 'all', 'gather_facts': False, 'become': False,
+        'vars': {'target_home': str(switcher_home), 'omarchy_settings': {
+            'plugins': [{'id': 'harryxu.super-switcher', 'repo': str(switcher_upstream)}],
+        }},
+        'environment': git_fixture_environment(switcher_home),
+        'tasks': [{'ansible.builtin.import_tasks': str(ROOT / 'tasks/desktop/omarchy/plugins.yml')}],
+        'handlers': [
+            {'name': 'Rescan Omarchy plugins', 'ansible.builtin.debug': {
+                'msg': 'Offline fixture received plugin rescan notification',
+            }},
+            {'name': 'Reload Hyprland', 'ansible.builtin.debug': {
+                'msg': 'Offline fixture received Hyprland reload notification',
+            }},
+        ],
+    }]))
+    command(['ansible-playbook', str(switcher_play), '-i', 'localhost,', '-c', 'local'])
+    expected_dofile = (
+        'dofile((os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config")'
+        ' .. "/omarchy/plugins/harryxu.super-switcher/preset-macos.lua")'
+    )
+    bindings_text = local_bindings.read_text()
+    assert bindings_text.startswith('-- Personal bindings.\n')
+    assert bindings_text.endswith(
+        f'-- BEGIN SUPER SWITCHER MACOS SHORTCUTS\n{expected_dofile}\n-- END SUPER SWITCHER MACOS SHORTCUTS\n'
+    )
+    command(['luac', '-p', str(local_bindings)])
+    stable_switcher = command(['ansible-playbook', str(switcher_play), '-i', 'localhost,', '-c', 'local'])
+    assert re.search(r'changed=0\b', stable_switcher), stable_switcher
 
 
 GROUPS = {
