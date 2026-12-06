@@ -1,0 +1,57 @@
+---
+- name: Remove unused Omarchy coding agents and their launch entries
+  vars:
+    # Pi comes from omarchy-base.packages. The other names come from
+    # omarchy-install-ai-cli in Omarchy 4.6.
+    omarchy_unused_ai_agents:
+      amp: amp-cli
+      claude: claude-code
+      crush: crush-bin
+      cursor-agent: cursor-cli
+      dsh: deepseek-dsh
+      freebuff: freebuff
+      grok: grok-cli
+      kilo: kilocode-cli
+      kimi: kimi-code
+      mcode: minimax-code
+      muse: muse-code
+      omp: oh-my-pi
+      ori: openrouter-ori
+      pi: pi-coding-agent
+      qwen: qwen-code
+  block:
+    - name: Remove unused coding agent packages with pacman
+      community.general.pacman:
+        name: "{{ omarchy_unused_ai_agents.values() | list }}"
+        state: absent
+
+    - name: Clean up the desktop user's Omarchy agent entries
+      become: "{{ connection_username.stdout != target_user }}"
+      become_user: "{{ target_user }}"
+      environment:
+        HOME: "{{ target_home }}"
+      block:
+        - name: Remove Omarchy launchers for unused coding agents
+          ansible.builtin.file:
+            path: "{{ target_home }}/.local/share/applications/omarchy-agent-{{ item }}.desktop"
+            state: absent
+          loop: "{{ omarchy_unused_ai_agents.keys() | list }}"
+
+        - name: Remove Omarchy account dispatchers for Claude and Grok
+          ansible.builtin.file:
+            path: "{{ target_home }}/.local/state/omarchy/agent-accounts/bin/{{ item }}"
+            state: absent
+          loop: [claude, grok]
+
+        - name: Read the current Omarchy default agent
+          ansible.builtin.command: omarchy default agent
+          register: omarchy_default_agent
+          changed_when: false
+          check_mode: false
+
+        - name: Clear the default when it points to a removed agent
+          ansible.builtin.file:
+            path: "{{ target_home }}/.config/omarchy/defaults/agent"
+            state: absent
+          # Omarchy 4.6 also launches its local coding models through Pi.
+          when: omarchy_default_agent.stdout in omarchy_unused_ai_agents or omarchy_default_agent.stdout == 'local'

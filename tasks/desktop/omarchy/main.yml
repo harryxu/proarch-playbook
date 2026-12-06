@@ -1,4 +1,9 @@
 ---
+- name: Remove unused Omarchy coding agents
+  ansible.builtin.import_tasks: ai_agents.yml
+  when: omarchy_settings.remove_unused_ai_agents
+  tags: [ai_agents]
+
 - name: Configure the shared SDDM theme
   ansible.builtin.import_tasks: ../../common/sddm_theme.yml
 

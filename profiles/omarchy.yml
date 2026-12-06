@@ -14,6 +14,7 @@ aur_packages: []
 omarchy:
   screensaver_enabled: false
   manage_top_bar: true
+  remove_unused_ai_agents: true
   disable_agents_panel: true
   hide_superwhisper_tray_icon: true
   disable_superwhisper_autostart: true

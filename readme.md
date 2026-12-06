@@ -248,6 +248,20 @@ Preflight checks the Omarchy CLI, required files, and configuration entry points
 Releases that provide those capabilities pass preflight regardless of their
 version number.
 
+The Omarchy profile removes Pi and the other unused Omarchy 4.6 coding CLI
+packages, along with their Omarchy launchers. It keeps Devin, Antigravity
+(including `agy`), Codex, GitHub Copilot, and OpenCode. Pacman checks dependencies, and
+agent settings, sign-ins, and history are retained. Omarchy 4.6 uses Pi for
+local coding models, so its built-in local coding workflow requires reinstalling
+Pi. Set `omarchy_overrides.remove_unused_ai_agents: false` in `config.yml`
+to keep the installed agents.
+
+To apply only the agent cleanup on this machine:
+
+```sh
+ansible-playbook main.yml -i localhost, -c local -e desktop_profile=omarchy --tags ai_agents
+```
+
 The maintained configuration includes:
 
 - Personal bindings, zero window gaps, resize borders, and DropSpace autostart.
