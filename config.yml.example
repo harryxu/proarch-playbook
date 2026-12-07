@@ -45,6 +45,7 @@ omarchy_keyboard_overrides: []
 
 omarchy_overrides:
   independent_app_themes: true
+  # install_session_restore: false # Skip installing Omarchy Session Restore.
   # manage_top_bar: false # Keep the current widget placement.
   # remove_unused_ai_agents: false # Keep all installed coding agents.
   # disable_agents_panel: false # Leave the Agents widget and usage polling to the user.

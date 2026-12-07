@@ -31,6 +31,7 @@
       - omarchy_settings.hooks | default([]) is sequence
       - omarchy_settings.hooks | default([]) is not string
       - omarchy_settings.plugins is sequence and omarchy_settings.plugins is not string
+      - omarchy_settings.install_session_restore is boolean
       - omarchy_settings.screensaver_enabled is boolean
       - omarchy_settings.manage_top_bar is boolean
       - omarchy_settings.remove_unused_ai_agents is boolean

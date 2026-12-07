@@ -1,0 +1,65 @@
+---
+- name: Check for an existing Omarchy Session Restore setup
+  ansible.builtin.stat:
+    path: "{{ target_home }}/{{ item }}"
+  loop:
+    - .config/omarchy/hooks/post-boot.d/omarchy-resume
+    - .config/systemd/user/omarchy-resume.service
+  register: omarchy_resume_setup_files
+
+- name: Install the Omarchy Session Restore release and run upstream setup
+  vars:
+    omarchy_resume_asset_names:
+      x86_64: omarchy-resume-linux-amd64.tar.gz
+      aarch64: omarchy-resume-linux-arm64.tar.gz
+    omarchy_resume_asset_name: "{{ omarchy_resume_asset_names[ansible_facts.architecture] }}"
+  when:
+    - omarchy_resume_setup_files.results | rejectattr('stat.exists') | list | length > 0
+    - not ansible_check_mode
+  block:
+    - name: Require a supported Omarchy Session Restore architecture
+      ansible.builtin.assert:
+        that: ansible_facts.architecture in omarchy_resume_asset_names
+        fail_msg: Omarchy Session Restore publishes Linux releases for x86_64 and aarch64.
+
+    - name: Ensure the user's local binary directory exists
+      ansible.builtin.file:
+        path: "{{ target_home }}/.local/bin"
+        state: directory
+
+    - name: Create a temporary directory for the release archive
+      ansible.builtin.tempfile:
+        state: directory
+      register: omarchy_resume_download
+
+    - name: Download the latest release archive
+      ansible.builtin.get_url:
+        url: "https://github.com/harryxu/omarchy-resume/releases/latest/download/{{ omarchy_resume_asset_name }}"
+        dest: "{{ omarchy_resume_download.path }}/{{ omarchy_resume_asset_name }}"
+        mode: '0600'
+
+    - name: Install the recorder and its companion launcher
+      ansible.builtin.unarchive:
+        src: "{{ omarchy_resume_download.path }}/{{ omarchy_resume_asset_name }}"
+        dest: "{{ target_home }}/.local/bin"
+        remote_src: true
+        include: [omarchy-resume-launcher, omarchy-resume]
+        mode: '0755'
+
+    - name: Configure the user service and the Omarchy post-boot hook
+      ansible.builtin.command:
+        argv: ["{{ target_home }}/.local/bin/omarchy-resume", setup]
+      register: omarchy_resume_setup
+      changed_when: true
+      # Upstream setup writes both integration files before reloading the user manager.
+      # Without a user bus, systemd will read the installed unit at next login.
+      failed_when: >-
+        omarchy_resume_setup.rc != 0 and
+        (user_bus.stat.exists or
+         'omarchy-resume: Could not reload the systemd user manager' not in omarchy_resume_setup.stderr_lines)
+  always:
+    - name: Remove the temporary download directory
+      ansible.builtin.file:
+        path: "{{ omarchy_resume_download.path }}"
+        state: absent
+      when: omarchy_resume_download.path is defined

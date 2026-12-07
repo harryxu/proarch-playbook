@@ -248,6 +248,19 @@ Preflight checks the Omarchy CLI, required files, and configuration entry points
 Releases that provide those capabilities pass preflight regardless of their
 version number.
 
+The Omarchy profile installs [Omarchy Session Restore](https://github.com/harryxu/omarchy-resume)
+on x86_64 and aarch64. It skips existing setups, including Cargo installations.
+On first install it downloads the latest stable release using the upstream
+installer's GitHub download URL. Recording and
+restoration start at the next Omarchy login. Set
+`omarchy_overrides.install_session_restore: false` to skip installation.
+
+To apply only this setup on the local Omarchy machine:
+
+```sh
+ansible-playbook main.yml -i localhost, -c local -e desktop_profile=omarchy --tags session_restore
+```
+
 The Omarchy profile removes Pi and the other unused Omarchy 4.6 coding CLI
 packages, along with their Omarchy launchers. It keeps Devin, Antigravity
 (including `agy`), Codex, GitHub Copilot, and OpenCode. Pacman checks dependencies, and

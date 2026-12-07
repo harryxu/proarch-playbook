@@ -12,6 +12,7 @@ packages:
   - python-gobject
 aur_packages: []
 omarchy:
+  install_session_restore: true
   screensaver_enabled: false
   manage_top_bar: true
   remove_unused_ai_agents: true
