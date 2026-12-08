@@ -1,9 +1,9 @@
 #!/usr/bin/bash
 
-# Omarchy Shell ignores timeouts for critical notifications. Identify Hyprland
-# by the diagnosis action's process argument, which is independent of locale.
+# Omarchy Shell ignores timeouts for critical notifications. Match the
+# diagnosis action to identify process crashes independently of locale.
 if [[ $# -ge 8 && $1 == --urgency && $2 == critical &&
-    ${@: -6:1} == --exec && ${@: -5:1} == omarchy-agent-crash && ${@: -3:1} == Hyprland ]]; then
+    ${@: -6:1} == --exec && ${@: -5:1} == omarchy-agent-crash ]]; then
   set -- --urgency normal --expire-time 8000 "${@:3}"
 fi
 

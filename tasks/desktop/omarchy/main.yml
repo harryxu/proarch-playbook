@@ -80,7 +80,7 @@
     - name: Deploy Shell preferences
       ansible.builtin.include_tasks: shell.yml
 
-    - name: Configure the Hyprland crash notification timeout
+    - name: Configure the process crash notification timeout
       ansible.builtin.include_tasks: crash_notifications.yml
 
     - name: Disable Superwhisper login autostart

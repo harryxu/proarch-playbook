@@ -278,8 +278,8 @@ ansible-playbook main.yml -i localhost, -c local -e desktop_profile=omarchy --ta
 The maintained configuration includes:
 
 - Personal bindings, zero window gaps, resize borders, and DropSpace autostart.
-- Hyprland crash notifications expire after eight seconds and can still open the
-  diagnosis terminal while visible.
+- Omarchy process crash notifications expire after eight seconds and can still
+  open the diagnosis terminal while visible.
 - On floating workspaces, double-click a titlebar to fit that window to the
   display's available area, and double-click again to restore its size and
   position. The maximize button still uses Hyprland's maximize mode.
