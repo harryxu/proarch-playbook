@@ -287,10 +287,6 @@ The maintained configuration includes:
   replacing the audio panel shortcut. Flameshot is installed only by the KDE
   profile; existing packages are not automatically removed.
 - Glassy top bar, world clocks, dock pins, a ten-minute lock, and disabled screensaver.
-- Low VRAM mode runs `omarchy toggle animations off` when the largest reported
-  GPU memory capacity is at most 2 GiB. The playbook reads AMDGPU sysfs and
-  `nvidia-smi` when available. If neither reports a usable capacity, or a GPU
-  reports more than 2 GiB, it leaves the current setting alone.
 - The top bar places status indicators immediately after the workspaces,
   moves the middle widgets to the right, and puts the clock last. The profile
   preserves widget settings, tray entries, the bar position, and the selected
