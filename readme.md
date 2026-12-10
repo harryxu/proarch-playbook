@@ -286,7 +286,7 @@ The maintained configuration includes:
 - [Omasnap](https://github.com/omacom/omasnap) screenshots on **Super+Ctrl+A**,
   replacing the audio panel shortcut. Flameshot is installed only by the KDE
   profile; existing packages are not automatically removed.
-- Glassy top bar, world clocks, dock pins, a ten-minute lock, and disabled screensaver.
+- World clocks, dock pins, a ten-minute lock, and disabled screensaver.
 - The top bar places status indicators immediately after the workspaces,
   moves the middle widgets to the right, and puts the clock last. The profile
   preserves widget settings, tray entries, the bar position, and the selected

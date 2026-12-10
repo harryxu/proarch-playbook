@@ -220,8 +220,7 @@ def verify_config(work):
     assert data['profile'] == 'omarchy' and data['features']['docker'] is False
     assert data['omarchy']['shell']['idle']['lock'] == 42
     assert data['omarchy']['shell']['bar']['layout']['right'] == []
-    assert data['omarchy']['shell']['bar']['background'] == 'glassy', 'Nested defaults were lost'
-    assert set(data['omarchy']['shell']['bar']) == {'background', 'layout'}
+    assert set(data['omarchy']['shell']['bar']) == {'layout'}
     assert data['omarchy']['shell']['dock'] == {'autohide': True}
     for overrides in [{'docker': 'false'}, {'unknown_feature': True}, {'keybindings': True}]:
         run(dict(desktop_profile='omarchy', feature_overrides=overrides), success=False)
@@ -873,8 +872,7 @@ exit 0
         'tasks': [{'ansible.builtin.import_tasks': str(ROOT / 'tasks/configuration.yml')},
                   {'ansible.builtin.import_tasks': str(ROOT / 'tasks/desktop/omarchy/hyprland.yml')},
                   {'ansible.builtin.import_tasks': str(ROOT / 'tasks/desktop/omarchy/shell.yml')}],
-        'handlers': [{'name': name, 'ansible.builtin.debug': {'msg': 'Fixture only'}}
-                     for name in ['Reload Hyprland', 'Synchronize Omarchy bar appearance']],
+        'handlers': [{'name': 'Reload Hyprland', 'ansible.builtin.debug': {'msg': 'Fixture only'}}],
     }]))
     shell_cmd = ['ansible-playbook', str(shell_play), '-i', 'localhost,', '-c', 'local',
              '-e', json.dumps({'ansible_become': False, 'desktop_profile': 'omarchy',
@@ -900,7 +898,7 @@ exit 0
     shell_json = home / '.config/omarchy/shell.json'
     shell_data = json.loads(shell_json.read_text())
     assert shell_data['bar'] == {
-        'background': 'glassy', 'position': 'bottom',
+        'background': 'opaque', 'position': 'bottom',
         'layout': {'left': ['omarchy.menu', 'omarchy.workspaces', indicators, 'user.widget'],
                    'centerBegin': [], 'center': [], 'centerEnd': [],
                    'right': [managed_tray, weather, clock], 'tray': ['user.tray']},
@@ -941,7 +939,7 @@ exit 0
             {'id': 'fixture.new', 'repo': 'unused'},
         ],
     }})]
-    shell_data['bar'] = {'background': 'opaque', 'position': 'left', 'id': 'user.bar',
+    shell_data['bar'] = {'background': 'none', 'position': 'left', 'id': 'user.bar',
                          'layout': {'center': [{'id': 'user.clock', 'format': 'HH:mm'}],
                                     'right': ['omarchy.agents']},
                          'user-option': {'enabled': True}}
@@ -955,7 +953,7 @@ exit 0
     shell_data['cloneSourceRestores'] = ['harryxu.dogedock']
     shell_json.write_text(json.dumps(shell_data))
     command(shell_cmd)
-    expected_shell = shell_data | {'bar': shell_data['bar'] | {'background': 'glassy'},
+    expected_shell = shell_data | {'bar': shell_data['bar'].copy(),
                                   'dock': shell_data['dock'] | {'autohide': True}}
     expected_shell['bar']['layout'] = shell_data['bar']['layout'] | {'right': []}
     expected_shell['plugins'] = [

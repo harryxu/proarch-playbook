@@ -34,8 +34,6 @@ omarchy:
       name: spacex-flight14-dawn.webp
   shell:
     # Direct Shell overrides are applied after the managed top bar layout.
-    bar:
-      background: glassy
     dock:
       autohide: true
     idle:
