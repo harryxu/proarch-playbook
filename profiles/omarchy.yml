@@ -6,6 +6,10 @@ packages:
   - omasnap
   - herdr
   - nwg-look
+  - dolphin
+  - 7zip
+  - unrar
+  - ark
   # Dependencies for the dconf module that persists the GTK font preference.
   - dconf
   - python-psutil
