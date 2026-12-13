@@ -34,6 +34,11 @@
       ansible.builtin.import_tasks: tasks/common/rtk.yml
       tags: [common, rtk]
 
+    - name: Install and configure the personal Rex server
+      ansible.builtin.import_tasks: tasks/common/rex.yml
+      when: features.rex
+      tags: [common, rex]
+
     - name: Set Google Chrome as the default browser
       ansible.builtin.import_tasks: tasks/common/default_browser.yml
       tags: [common, packages]

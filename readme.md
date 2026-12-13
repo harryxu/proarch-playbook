@@ -124,6 +124,7 @@ omarchy_overrides:
 | Feature | KDE default | Omarchy default |
 | --- | --- | --- |
 | Docker, SSH, shared dotconfig | Enabled | Enabled |
+| Personal Rex server (rex.socket and user lingering) | Enabled | Enabled |
 | Fcitx5 / Rime components | Enabled | Enabled |
 | Rime Ice personal preference | Enabled | Enabled |
 | Standalone Vicinae service | Enabled | Disabled; Omarchy supplies its launcher |
@@ -139,6 +140,14 @@ configuration. Before reusing a home previously configured by the old playbook,
 disable its standalone Vicinae service if moving to Omarchy. The old
 playbook-owned Fcitx desktop autostart is recognized and disabled when native
 input integration is configured.
+
+`features.rex` installs `rex` through Superlogical's official Arch repository
+installer (`https://pkgs.superlogical.com/rex/install.sh`) when missing, enables
+systemd user lingering and `rex.socket` (starting the socket immediately when a
+user systemd bus is active without restarting a running `rex.service`), and leaves
+subsequent package updates to normal `pacman -Syu` runs. Apply only the Rex
+tasks with `--tags rex`, or set `feature_overrides.rex: false` in `config.yml`
+to skip Rex installation and server setup.
 
 Snapper is enabled by default for both profiles and requires a Btrfs root
 filesystem with GRUB or Limine. Set `feature_overrides.snapper: false` in
@@ -448,7 +457,7 @@ templates/omarchy/       personal autostart and keyboard integration
 handlers/                change-triggered session updates
 ```
 
-Use `--tags common`, `--tags dotconfig`, `--tags desktop`, or `--tags features`
+Use `--tags common`, `--tags dotconfig`, `--tags rex`, `--tags desktop`, or `--tags features`
 after initial provisioning. Read-only selection and prerequisite checks always
 run. All host customization belongs in `config.yml`: select built-in integrations
 with `feature_overrides` and add software with `extra_packages` or
@@ -484,6 +493,7 @@ python3 tests/verify.py bindings keyboard
 | Snapper bootloader detection or T2 LUKS keyboard drop-in | `snapper` or `t2-keyboard`, respectively |
 | KDE theme sources or xremap | `kde-themes` or `xremap`, respectively |
 | Dotconfig, SDDM autologin, or systemd user services | `dotconfig`, `sddm`, or `user-service`, respectively |
+| Personal Rex server installation, lingering and socket enablement | `rex` |
 
 The integration checks use disposable local Git repositories and homes under
 `/tmp`. They cover required selection, both profiles, override precedence,

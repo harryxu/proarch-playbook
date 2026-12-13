@@ -1,0 +1,112 @@
+---
+- name: Check for an existing packaged Rex binary
+  ansible.builtin.stat:
+    path: "{{ rex_binary_path | default('/usr/bin/rex') }}"
+    follow: true
+  register: rex_binary
+
+- name: Check for the packaged Rex user socket unit
+  ansible.builtin.stat:
+    path: "{{ rex_socket_unit_path | default('/usr/lib/systemd/user/rex.socket') }}"
+    follow: true
+  register: rex_socket_unit
+
+- name: Install Rex with the official installer when missing
+  become: true
+  when: not (rex_binary.stat.executable | default(false)) or not (rex_socket_unit.stat.exists | default(false))
+  block:
+    - name: Check whether curl is available for the Rex installer
+      ansible.builtin.stat:
+        path: /usr/bin/curl
+        follow: true
+      register: rex_curl
+
+    - name: Install curl for the Rex installer when missing
+      community.general.pacman:
+        name: curl
+        state: present
+      when: not (rex_curl.stat.executable | default(false))
+
+    - name: Download and run the official Rex installer
+      ansible.builtin.command:
+        argv:
+          - /bin/bash
+          - -euc
+          - |
+            arch=$(uname -m)
+            case "$arch" in
+              x86_64|aarch64) ;;
+              *)
+                printf 'Unsupported Rex architecture: %s\n' "$arch" >&2
+                exit 1
+                ;;
+            esac
+
+            workdir=$(mktemp -d)
+            trap 'rm -rf -- "$workdir"' EXIT
+            installer="$workdir/install.sh"
+
+            curl --fail --silent --show-error --location --retry 2 --output "$installer" \
+              https://pkgs.superlogical.com/rex/install.sh
+            /bin/sh "$installer" </dev/null
+
+            if [[ ! -x "$REX_BINARY_PATH" || ! -e "$REX_SOCKET_UNIT_PATH" ]]; then
+              printf 'The Rex installer finished without installing %s and %s.\n' \
+                "$REX_BINARY_PATH" "$REX_SOCKET_UNIT_PATH" >&2
+              exit 1
+            fi
+        expand_argument_vars: false
+      changed_when: true
+      environment:
+        TERM: dumb
+        REX_BINARY_PATH: "{{ rex_binary_path | default('/usr/bin/rex') }}"
+        REX_SOCKET_UNIT_PATH: "{{ rex_socket_unit_path | default('/usr/lib/systemd/user/rex.socket') }}"
+
+- name: Ensure the target user's systemd unit directory exists
+  ansible.builtin.file:
+    path: "{{ target_home }}/.config/systemd/user"
+    state: directory
+    mode: '0755'
+  become: true
+  become_user: "{{ target_user }}"
+
+- name: Enable systemd user lingering for the personal Rex server
+  ansible.builtin.command:
+    argv: [loginctl, enable-linger, "{{ target_user }}"]
+    creates: "{{ systemd_linger_dir | default('/var/lib/systemd/linger') }}/{{ target_user }}"
+  become: true
+
+- name: Enable the Rex personal server socket for future sessions
+  ansible.builtin.command:
+    argv: [systemctl, --user, --root=/, --no-reload, enable, "{{ rex_socket_unit_name | default('rex.socket') }}"]
+  become: true
+  become_user: "{{ target_user }}"
+  environment:
+    HOME: "{{ target_home }}"
+    XDG_CONFIG_HOME: "{{ target_home }}/.config"
+    XDG_RUNTIME_DIR: "/run/user/{{ target_uid }}"
+    LC_ALL: C
+  register: rex_enabled_socket
+  changed_when: "'Created symlink' in rex_enabled_socket.stderr"
+
+- name: Check whether the target user's systemd bus is active
+  ansible.builtin.stat:
+    path: "{{ rex_user_bus_path | default('/run/user/' ~ target_uid ~ '/bus') }}"
+  become: true
+  become_user: "{{ target_user }}"
+  register: rex_user_bus
+
+- name: Reload and start the Rex personal server socket
+  ansible.builtin.systemd_service:
+    name: "{{ rex_socket_unit_name | default('rex.socket') }}"
+    scope: user
+    daemon_reload: "{{ rex_enabled_socket.changed | default(false) }}"
+    state: started
+  become: true
+  become_user: "{{ target_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ target_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path={{ rex_user_bus_path | default('/run/user/' ~ target_uid ~ '/bus') }}"
+  when:
+    - rex_user_bus.stat.exists
+    - not ansible_check_mode or (rex_socket_unit.stat.exists | default(false))

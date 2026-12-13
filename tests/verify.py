@@ -131,6 +131,12 @@ def make_harness(work, **defaults):
           environment:
             PATH: "{{ playbook_dir }}/dotconfig-bin:{{ lookup('env', 'PATH') }}"
       when: verify_dotconfig | default(false)
+    - ansible.builtin.include_tasks:
+        file: """ + str(ROOT / 'tasks/common/rex.yml') + """
+        apply:
+          environment:
+            PATH: "{{ playbook_dir }}/rex-bin:{{ lookup('env', 'PATH') }}"
+      when: verify_rex | default(false)
     - ansible.builtin.include_tasks: """ + str(ROOT / 'tasks/common/user_service.yml') + """
       when: verify_user_service | default(false)
     - ansible.builtin.include_tasks: """ + str(ROOT / 'tasks/common/sddm_autologin.yml') + """
@@ -188,6 +194,7 @@ def verify_config(work):
         data = json.loads((work / 'result.json').read_text())
         assert data['profile'] == profile
         assert data['features']['rime_ice'] is True
+        assert data['features']['rex'] is True
         assert 'cliphist' not in data['features']
         assert data['features']['vicinae'] is True
         assert data['features']['apfs_automount'] is False
@@ -206,6 +213,7 @@ def verify_config(work):
         assert data['profile'] == profile
         assert data['extra_packages'] == ['jq'] and data['extra_aur_packages'] == ['fixture-aur']
         assert data['features']['rime_ice'] is True
+        assert data['features']['rex'] is True
         assert data['features']['snapper'] is True
         assert data['features']['vicinae'] is True
 
@@ -226,6 +234,8 @@ def verify_config(work):
         run(dict(desktop_profile='omarchy', feature_overrides=overrides), success=False)
     run(dict(desktop_profile='kde', feature_overrides={'keybindings': True}))
     assert json.loads((work / 'result.json').read_text())['features']['keybindings'] is True
+    run(dict(desktop_profile='omarchy', feature_overrides={'rex': False}))
+    assert json.loads((work / 'result.json').read_text())['features']['rex'] is False
     run(dict(desktop_profile='omarchy',
              feature_overrides={'apfs_automount': True, 't2_usb_hotplug': False, 'cliphist': True}))
     storage_features = json.loads((work / 'result.json').read_text())['features']
@@ -619,6 +629,84 @@ def verify_user_service(work):
     run(offline)
     assert (units / 'graphical-session.target.wants/proarch-fixture.service').is_symlink()
     assert re.search(r'changed=0\b', run(offline)), 'Offline service enable is not idempotent'
+
+
+def verify_rex(work):
+    """Personal Rex server installation, lingering and socket enablement."""
+    run = make_harness(work)
+
+    home = work / 'home'
+    home.mkdir()
+    installer = work / 'rex-install.sh'
+    downloads = work / 'rex-downloads'
+    curl = work / 'rex-bin' / 'curl'
+    curl.parent.mkdir()
+    curl.write_text(f"""#!/bin/bash
+set -euo pipefail
+[[ ${{@: -1}} == https://pkgs.superlogical.com/rex/install.sh ]]
+while [[ $1 != --output ]]; do shift; done
+echo downloaded >> {shlex.quote(str(downloads))}
+cp -- {shlex.quote(str(installer))} "$2"
+""")
+    curl.chmod(0o755)
+
+    linger_dir = work / 'linger'
+    linger_dir.mkdir()
+    loginctl_calls = work / 'loginctl-calls'
+    loginctl = work / 'rex-bin' / 'loginctl'
+    loginctl.write_text(f"""#!/bin/bash
+set -euo pipefail
+[[ $1 == enable-linger && $2 == {shlex.quote(USER)} && $# -eq 2 ]]
+echo called >> {shlex.quote(str(loginctl_calls))}
+touch -- {shlex.quote(str(linger_dir / USER))}
+""")
+    loginctl.chmod(0o755)
+
+    rex_binary = work / 'fake-root/bin/rex'
+    rex_socket = home / '.config/systemd/user/proarch-rex-fixture.socket'
+    deploy = dict(
+        desktop_profile='omarchy',
+        verify_rex=True,
+        target_uid='999999',
+        rex_binary_path=str(rex_binary),
+        rex_socket_unit_path=str(rex_socket),
+        rex_socket_unit_name='proarch-rex-fixture.socket',
+        systemd_linger_dir=str(linger_dir),
+    )
+
+    run(deploy, check=True)
+    assert not downloads.exists() and not loginctl_calls.exists()
+    assert not rex_binary.exists() and not rex_socket.exists()
+    assert not (home / '.config/systemd/user/sockets.target.wants/proarch-rex-fixture.socket').exists()
+
+    installer.touch()
+    output = run(deploy, success=False)
+    assert 'The Rex installer finished without installing' in output
+
+    installer.write_text(f"""#!/bin/sh
+set -eu
+mkdir -p -- {shlex.quote(str(rex_binary.parent))} {shlex.quote(str(rex_socket.parent))}
+printf '#!/bin/sh\\nexit 0\\n' > {shlex.quote(str(rex_binary))}
+chmod +x {shlex.quote(str(rex_binary))}
+cat <<'EOF' > {shlex.quote(str(rex_socket))}
+[Unit]
+Description=Disposable Rex socket fixture
+[Socket]
+ListenStream=%t/rex/server.sock
+[Install]
+WantedBy=sockets.target
+EOF
+""")
+    run(deploy)
+    assert os.access(rex_binary, os.X_OK)
+    assert (linger_dir / USER).exists()
+    assert loginctl_calls.read_text().splitlines() == ['called']
+    assert (home / '.config/systemd/user/sockets.target.wants/proarch-rex-fixture.socket').is_symlink()
+
+    installer.unlink()
+    assert re.search(r'changed=0\b', run(deploy)), 'Rex setup is not idempotent'
+    assert downloads.read_text().splitlines() == ['downloaded', 'downloaded']
+    assert loginctl_calls.read_text().splitlines() == ['called']
 
 
 def verify_autostart(work):
@@ -1173,6 +1261,7 @@ GROUPS = {
     'xremap': verify_xremap,
     'sddm': verify_sddm,
     'dotconfig': verify_dotconfig,
+    'rex': verify_rex,
     'user-service': verify_user_service,
     'snapper': verify_snapper,
     't2-keyboard': verify_t2_keyboard,
