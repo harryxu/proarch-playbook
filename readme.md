@@ -124,7 +124,7 @@ omarchy_overrides:
 | Feature | KDE default | Omarchy default |
 | --- | --- | --- |
 | Docker, SSH, shared dotconfig | Enabled | Enabled |
-| Personal Rex server (rex.socket and user lingering) | Enabled | Enabled |
+| Personal Rex server and Rex Rune desktop client | Enabled | Enabled |
 | Fcitx5 / Rime components | Enabled | Enabled |
 | Rime Ice personal preference | Enabled | Enabled |
 | Standalone Vicinae service | Enabled | Disabled; Omarchy supplies its launcher |
@@ -145,9 +145,10 @@ input integration is configured.
 installer (`https://pkgs.superlogical.com/rex/install.sh`) when missing, enables
 systemd user lingering and `rex.socket` (starting the socket immediately when a
 user systemd bus is active without restarting a running `rex.service`), and leaves
-subsequent package updates to normal `pacman -Syu` runs. Apply only the Rex
-tasks with `--tags rex`, or set `feature_overrides.rex: false` in `config.yml`
-to skip Rex installation and server setup.
+subsequent package updates to normal `pacman -Syu` runs. It also installs the
+Rex Rune desktop client through its [signed Pacman repository](https://github.com/shuv1337/rex-rune/blob/master/docs/install.md#arch-linux-and-omarchy-pacman).
+Use `--tags rex` to apply these tasks on their own, or set
+`feature_overrides.rex: false` in `config.yml` to skip both.
 
 Snapper is enabled by default for both profiles and requires a Btrfs root
 filesystem with GRUB or Limine. Set `feature_overrides.snapper: false` in
@@ -216,7 +217,7 @@ Fcitx candidate fonts. Terminal/monospace fonts, Shell font sizes, monitor
 layouts, and display scaling remain under each host's control.
 See `docs/adr/0001-configuration-ownership.md`.
 The playbook leaves package updates to normal Arch/Omarchy maintenance and
-does not refresh package databases independently of a full system update.
+refreshes only the Rex Rune database when bootstrapping that repository.
 
 To make a MacBook Pro Touch Bar show function keys by default, follow
 [Touch Bar function keys](docs/macbook-touch-bar.md).
@@ -493,10 +494,11 @@ python3 tests/verify.py bindings keyboard
 | Snapper bootloader detection or T2 LUKS keyboard drop-in | `snapper` or `t2-keyboard`, respectively |
 | KDE theme sources or xremap | `kde-themes` or `xremap`, respectively |
 | Dotconfig, SDDM autologin, or systemd user services | `dotconfig`, `sddm`, or `user-service`, respectively |
-| Personal Rex server installation, lingering and socket enablement | `rex` |
+| Personal Rex server, lingering and socket enablement, or Rex Rune installation | `rex` |
 
 The integration checks use disposable local Git repositories and homes under
-`/tmp`. They cover required selection, both profiles, override precedence,
+`/tmp`. The `rex` group also uses `pacman-conf`. The checks cover required
+selection, both profiles, override precedence,
 invalid settings, in-place Git checkout and retries, preservation of unrelated
 files and existing Git repositories, second-run idempotence, latest KDE theme
 updates without duplicate installation, and Lua parsing.

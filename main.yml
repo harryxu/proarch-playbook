@@ -34,7 +34,7 @@
       ansible.builtin.import_tasks: tasks/common/rtk.yml
       tags: [common, rtk]
 
-    - name: Install and configure the personal Rex server
+    - name: Install the personal Rex server and Rex Rune client
       ansible.builtin.import_tasks: tasks/common/rex.yml
       when: features.rex
       tags: [common, rex]

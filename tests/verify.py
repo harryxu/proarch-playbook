@@ -632,23 +632,106 @@ def verify_user_service(work):
 
 
 def verify_rex(work):
-    """Personal Rex server installation, lingering and socket enablement."""
+    """Personal Rex server and client installation, lingering and socket enablement."""
     run = make_harness(work)
 
     home = work / 'home'
     home.mkdir()
     installer = work / 'rex-install.sh'
     downloads = work / 'rex-downloads'
+    rune_key = work / 'archive-key'
+    rune_package = work / 'rex-rune-installed'
+    rune_db = work / 'rex-linux-db'
+    (work / 'db').mkdir()
+    (work / 'keyring').mkdir()
+    pacman_conf = work / 'pacman.conf'
+    pacman_conf.write_text(f'''[options]
+Architecture = auto
+DBPath = {work / 'db'}
+GPGDir = {work / 'keyring'}
+
+[core]
+Server = file:///unused
+''')
+    original_pacman_conf = pacman_conf.read_text()
     curl = work / 'rex-bin' / 'curl'
     curl.parent.mkdir()
     curl.write_text(f"""#!/bin/bash
 set -euo pipefail
-[[ ${{@: -1}} == https://pkgs.superlogical.com/rex/install.sh ]]
+url=${{@: -1}}
 while [[ $1 != --output ]]; do shift; done
-echo downloaded >> {shlex.quote(str(downloads))}
-cp -- {shlex.quote(str(installer))} "$2"
+case "$url" in
+  https://pkgs.superlogical.com/rex/install.sh)
+    echo downloaded >> {shlex.quote(str(downloads))}
+    cp -- {shlex.quote(str(installer))} "$2"
+    ;;
+  https://pkg.shuv.dev/rex-linux-archive-key.asc)
+    cp -- {shlex.quote(str(rune_key))} "$2"
+    ;;
+  *) exit 2 ;;
+esac
 """)
     curl.chmod(0o755)
+
+    fixture_bin = curl.parent
+    gpg = fixture_bin / 'gpg'
+    gpg.write_text('''#!/bin/bash
+printf 'pub:::::::::\\nfpr:::::::::%s:\\n' "$(cat "${@: -1}")"
+''')
+    gpg.chmod(0o755)
+    pacman_key = fixture_bin / 'pacman-key'
+    pacman_key.write_text(f'''#!/bin/bash
+[[ $1 == --gpgdir && $2 == {shlex.quote(str(work / 'keyring'))} ]] || exit 2
+if [[ $3 == --lsign-key ]]; then
+  [[ $4 == 4BC4B85F4AF37FA0D834B0B52B192F3817340BAB ]]
+fi
+''')
+    pacman_key.chmod(0o755)
+    pacman = fixture_bin / 'pacman'
+    pacman.write_text(f'''#!/bin/bash
+set -euo pipefail
+config={shlex.quote(str(pacman_conf))}
+if [[ $1 == --config ]]; then
+  config=$2
+  shift 2
+fi
+package={shlex.quote(str(rune_package))}
+db={shlex.quote(str(rune_db))}
+case "$*" in
+  '--query --quiet rex-rune-bin rex-linux-bin')
+    [[ -e "$package" ]] && cat "$package"
+    ;;
+  '--sync --info rex-linux/rex-rune-bin')
+    [[ -e "$db" && $(pacman-conf --config "$config" --repo-list) == *rex-linux ]]
+    ;;
+  '--sync --refresh')
+    [[ $(pacman-conf --config "$config" --repo-list) == rex-linux ]]
+    [[ $(pacman-conf --config "$config" --repo rex-linux SigLevel) == *DatabaseRequired* ]]
+    touch -- "$db"
+    ;;
+  '--query'|'--query --groups'|'--sync --groups --groups'|'--query --explicit'|'--query --deps')
+    ;;
+  '--query --upgrades')
+    exit 1
+    ;;
+  '--sync --list')
+    [[ -e "$db" ]]
+    echo 'rex-linux rex-rune-bin 0.20.1-1'
+    ;;
+  '--sync --print-format %n rex-linux/rex-rune-bin')
+    echo rex-rune-bin
+    ;;
+  '--noconfirm --noprogressbar --needed --sync --print-format %n %v rex-linux/rex-rune-bin')
+    echo 'rex-rune-bin 0.20.1-1'
+    ;;
+  '--noconfirm --noprogressbar --needed --sync rex-linux/rex-rune-bin')
+    [[ -e "$db" && $(pacman-conf --config "$config" --repo-list) == *rex-linux ]]
+    echo rex-rune-bin > "$package"
+    ;;
+  *) printf 'Unexpected pacman arguments: %s\\n' "$*" >&2; exit 2 ;;
+esac
+''')
+    pacman.chmod(0o755)
 
     linger_dir = work / 'linger'
     linger_dir.mkdir()
@@ -671,12 +754,15 @@ touch -- {shlex.quote(str(linger_dir / USER))}
         rex_binary_path=str(rex_binary),
         rex_socket_unit_path=str(rex_socket),
         rex_socket_unit_name='proarch-rex-fixture.socket',
+        rex_rune_pacman_conf_path=str(pacman_conf),
         systemd_linger_dir=str(linger_dir),
     )
 
     run(deploy, check=True)
     assert not downloads.exists() and not loginctl_calls.exists()
     assert not rex_binary.exists() and not rex_socket.exists()
+    assert pacman_conf.read_text() == original_pacman_conf
+    assert not rune_db.exists() and not rune_package.exists()
     assert not (home / '.config/systemd/user/sockets.target.wants/proarch-rex-fixture.socket').exists()
 
     installer.touch()
@@ -697,14 +783,29 @@ ListenStream=%t/rex/server.sock
 WantedBy=sockets.target
 EOF
 """)
+    rune_key.write_text('wrong-fingerprint\n')
+    assert 'Unexpected Rex Rune archive key fingerprint' in run(deploy, success=False)
+    assert pacman_conf.read_text() == original_pacman_conf
+    assert not rune_db.exists() and not rune_package.exists()
+
+    rune_key.write_text('4BC4B85F4AF37FA0D834B0B52B192F3817340BAB\n')
     run(deploy)
     assert os.access(rex_binary, os.X_OK)
     assert (linger_dir / USER).exists()
     assert loginctl_calls.read_text().splitlines() == ['called']
     assert (home / '.config/systemd/user/sockets.target.wants/proarch-rex-fixture.socket').is_symlink()
+    assert pacman_conf.read_text().startswith(original_pacman_conf)
+    assert pacman_conf.read_text().count('[rex-linux]') == 1
+    assert rune_package.read_text().splitlines() == ['rex-rune-bin']
 
     installer.unlink()
+    rune_key.unlink()
     assert re.search(r'changed=0\b', run(deploy)), 'Rex setup is not idempotent'
+    rune_package.unlink()
+    run(deploy)
+    assert rune_package.read_text().splitlines() == ['rex-rune-bin']
+    rune_package.write_text('rex-linux-bin\n')
+    assert re.search(r'changed=0\b', run(deploy)), 'Previous Rex Rune package was replaced'
     assert downloads.read_text().splitlines() == ['downloaded', 'downloaded']
     assert loginctl_calls.read_text().splitlines() == ['called']
 

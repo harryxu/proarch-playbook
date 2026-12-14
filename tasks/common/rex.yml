@@ -110,3 +110,93 @@
   when:
     - rex_user_bus.stat.exists
     - not ansible_check_mode or (rex_socket_unit.stat.exists | default(false))
+
+- name: Check for an installed Rex Rune package
+  ansible.builtin.command: pacman --query --quiet rex-rune-bin rex-linux-bin
+  register: rex_rune_installed_packages
+  failed_when: rex_rune_installed_packages.rc not in [0, 1]
+  changed_when: false
+  check_mode: false
+
+- name: Install the Rex Rune desktop client
+  vars:
+    rex_rune_repo: |
+      [rex-linux]
+      SigLevel = Required DatabaseRequired
+      Server = https://pkg.shuv.dev/arch/$arch
+    rex_rune_config: "{{ rex_rune_pacman_conf_path | default('/etc/pacman.conf') }}"
+  when:
+    - "'rex-rune-bin' not in rex_rune_installed_packages.stdout_lines"
+    # Normal pacman upgrades replace the previous package name.
+    - "'rex-linux-bin' not in rex_rune_installed_packages.stdout_lines"
+  block:
+    - name: Check whether the signed Rex Rune package is available
+      ansible.builtin.command:
+        argv: [pacman, --config, "{{ rex_rune_config }}", --sync, --info, rex-linux/rex-rune-bin]
+      register: rex_rune_package
+      changed_when: false
+      failed_when: rex_rune_package.rc not in [0, 1]
+      check_mode: false
+
+    - name: Bootstrap the Rex Rune repository when the package is unavailable
+      when: rex_rune_package.rc != 0
+      block:
+        - name: List configured Pacman repositories
+          ansible.builtin.command:
+            argv: [pacman-conf, --config, "{{ rex_rune_config }}", --repo-list]
+          register: rex_rune_repositories
+          changed_when: false
+          check_mode: false
+
+        - name: Trust the verified archive key and sync only the Rex Rune repository
+          ansible.builtin.command:
+            argv:
+              - /bin/bash
+              - -euo
+              - pipefail
+              - -c
+              - |
+                workdir=$(mktemp -d)
+                trap 'rm -rf -- "$workdir"' EXIT
+                key="$workdir/rex-linux-archive-key.asc"
+                fingerprint=4BC4B85F4AF37FA0D834B0B52B192F3817340BAB
+
+                curl --fail --silent --show-error --location --retry 2 --output "$key" \
+                  https://pkg.shuv.dev/rex-linux-archive-key.asc
+                actual=$(gpg --batch --homedir "$workdir" --with-colons --show-keys "$key" |
+                  awk -F: '/^pub:/ { primary = 1 } primary && /^fpr:/ { print $10; primary = 0 }')
+                if [[ "$actual" != "$fingerprint" ]]; then
+                  printf 'Unexpected Rex Rune archive key fingerprint: %s\n' "$actual" >&2
+                  exit 1
+                fi
+
+                keyring=$(pacman-conf --config "$REX_RUNE_CONFIG" GPGDir)
+                pacman-key --gpgdir "$keyring" --init
+                pacman-key --gpgdir "$keyring" --add "$key"
+                pacman-key --gpgdir "$keyring" --lsign-key "$fingerprint"
+
+                {
+                  printf '[options]\n'
+                  pacman-conf --config "$REX_RUNE_CONFIG" Architecture DBPath GPGDir
+                  printf '\n%s\n' "$REX_RUNE_REPO"
+                } > "$workdir/pacman.conf"
+                pacman --config "$workdir/pacman.conf" --sync --refresh
+            expand_argument_vars: false
+          environment:
+            REX_RUNE_CONFIG: "{{ rex_rune_config }}"
+            REX_RUNE_REPO: "{{ rex_rune_repo }}"
+          changed_when: true
+
+        - name: Enable the signed Rex Rune repository for Pacman upgrades
+          ansible.builtin.blockinfile:
+            path: "{{ rex_rune_config }}"
+            marker: "# {mark} ANSIBLE MANAGED REX RUNE REPOSITORY"
+            block: "{{ rex_rune_repo }}"
+          when: "'rex-linux' not in rex_rune_repositories.stdout_lines"
+
+    - name: Install the signed Rex Rune package through Pacman
+      community.general.pacman:
+        name: rex-linux/rex-rune-bin
+        state: present
+        config: "{{ rex_rune_pacman_conf_path | default(omit) }}"
+      when: not ansible_check_mode or rex_rune_package.rc == 0
