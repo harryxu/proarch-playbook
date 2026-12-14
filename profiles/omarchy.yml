@@ -4,6 +4,7 @@ features: {}
 # Omarchy supplies its own JetBrainsMono Nerd Font variant.
 packages:
   - omasnap
+  - wayshare
   - herdr
   - nwg-look
   - dolphin
