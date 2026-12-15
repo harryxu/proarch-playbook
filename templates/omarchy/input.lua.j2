@@ -1,4 +1,10 @@
 -- Managed by Proarch; configure keyboard types in config.yml.
+-- Keep keyboard focus on hover, including across tiled and floating windows.
+hl.config({ input = {
+  follow_mouse = 2,
+  float_switch_override_focus = 0,
+} })
+
 do
   -- Input defaults and personal options have already loaded. Retain them for
   -- both host and device mappings; a mac override must not inherit the PC swap.

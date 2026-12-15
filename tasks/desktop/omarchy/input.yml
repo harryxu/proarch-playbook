@@ -1,0 +1,11 @@
+---
+- name: Configure click-to-focus and keyboard mappings without replacing personal input settings
+  ansible.builtin.blockinfile:
+    path: "{{ target_home }}/.config/hypr/input.lua"
+    # Keep the original marker to update existing keyboard mappings in place.
+    marker: "-- {mark} PROARCH KEYBOARD"
+    block: "{{ lookup('ansible.builtin.template', playbook_dir + '/templates/omarchy/input.lua.j2') }}"
+    create: true
+    mode: '0644'
+    backup: true
+  notify: Reload Hyprland

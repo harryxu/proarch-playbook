@@ -184,7 +184,7 @@ def make_harness(work, **defaults):
       when: verify_sddm_login | default(false)
     - ansible.builtin.include_tasks: """ + str(ROOT / 'tasks/extra_keybindings.yml') + """
       when: verify_xremap_entry | default(false)
-    - ansible.builtin.include_tasks: """ + str(ROOT / 'tasks/desktop/omarchy/keyboard.yml') + """
+    - ansible.builtin.include_tasks: """ + str(ROOT / 'tasks/desktop/omarchy/input.yml') + """
       when: verify_keyboard | default(false)
     - ansible.builtin.include_tasks: """ + str(ROOT / 'tasks/desktop/omarchy/hyprland.yml') + """
       when: verify_hyprland | default(false)
@@ -516,26 +516,32 @@ def verify_wallpapers(work):
 
 
 def verify_keyboard(work):
-    """Omarchy keyboard swaps, device overrides and input validation."""
+    """Omarchy click-to-focus, keyboard swaps, device overrides and input validation."""
     run = make_harness(work)
 
-    # Exercise real keyboard deployment and execute its Lua against a fake API.
+    # Exercise real input deployment and execute its Lua against a fake API.
     keyboard_home = work / 'keyboard-home'
     keyboard_input = keyboard_home / '.config/hypr/input.lua'
     keyboard_input.parent.mkdir(parents=True)
     personal_input = '-- Personal input settings must survive.\n'
-    keyboard_input.write_text(personal_input)
+    keyboard_input.write_text(personal_input + '-- BEGIN PROARCH KEYBOARD\n'
+                              'error("stale keyboard block")\n-- END PROARCH KEYBOARD\n')
     keyboard_runner = work / 'keyboard-runner.lua'
     keyboard_runner.write_text('''
-local options = "omarchy:shift_caps_compose,compose:ralt"
+local input = { kb_options = "omarchy:shift_caps_compose,compose:ralt",
+                follow_mouse = 1, float_switch_override_focus = 1 }
 local devices = {}
 hl = {
-  get_config = function(key) assert(key == "input.kb_options"); return options end,
-  config = function(config) options = config.input.kb_options end,
+  get_config = function(key) assert(key == "input.kb_options"); return input.kb_options end,
+  config = function(config)
+    for key, value in pairs(config.input) do input[key] = value end
+  end,
   device = function(config) devices[config.name] = config.kb_options end,
 }
 dofile(arg[1])
-print(options)
+assert(input.follow_mouse == 2)
+assert(input.float_switch_override_focus == 0)
+print(input.kb_options)
 for _, name in ipairs({"external-pc", 'apple-"keyboard"'}) do
   print(devices[name] or "inherited")
 end

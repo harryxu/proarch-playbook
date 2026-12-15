@@ -291,6 +291,8 @@ ansible-playbook main.yml -i localhost, -c local -e desktop_profile=omarchy --ta
 
 The maintained configuration includes:
 
+- Click a window or switch to it to give it keyboard focus. Hovering over
+  another window keeps keyboard input in the active window.
 - Personal bindings, zero window gaps, resize borders, and DropSpace autostart.
 - Omarchy process crash notifications expire after eight seconds and can still
   open the diagnosis terminal while visible.
@@ -458,7 +460,7 @@ tasks/common/            packages, services, dotconfig and input components
 tasks/desktop/           desktop-specific preferences and integrations
 tasks/features/          optional integrations
 files/omarchy/           maintained personal files
-templates/omarchy/       personal autostart and keyboard integration
+templates/omarchy/       personal autostart and Hyprland input settings
 handlers/                change-triggered session updates
 ```
 
@@ -491,7 +493,7 @@ python3 tests/verify.py bindings keyboard
 | --- | --- |
 | Shared or desktop defaults, host overrides, feature validation | `config` |
 | Omarchy keybindings or floating-window overrides | `bindings` |
-| Omarchy keyboard mappings or device overrides | `keyboard` |
+| Omarchy click-to-focus, keyboard mappings or device overrides | `keyboard` |
 | Omarchy autostart template | `autostart` |
 | Omarchy default file manager | `file-manager` |
 | Omarchy Shell preferences, wallpapers, app theme protection, or plugin installation | `shell`, `wallpapers`, `app-themes`, or `omarchy-plugins`, respectively |
