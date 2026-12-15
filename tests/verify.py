@@ -31,6 +31,32 @@ def command(args, **kwargs):
     return result.stdout
 
 
+def verify_file_manager(work):
+    """Omarchy directory association and preservation of other MIME settings."""
+    mimeapps = work / '.config/mimeapps.list'
+    mimeapps.parent.mkdir()
+    mimeapps.write_text('[Default Applications]\ninode/directory=folio.desktop;\n'
+                        'text/html=google-chrome.desktop;\n'
+                        '[Added Associations]\ninode/directory=folio.desktop;\n')
+    play = work / 'file-manager.yml'
+    play.write_text(json.dumps([{
+        'hosts': 'all', 'gather_facts': False, 'become': False,
+        'vars': {'target_home': str(work)},
+        'tasks': [{'ansible.builtin.import_tasks': str(
+            ROOT / 'tasks/desktop/omarchy/default_file_manager.yml')}],
+    }]))
+    args = ['ansible-playbook', str(play), '-i', 'localhost,', '-c', 'local']
+    command(args)
+    settings = configparser.ConfigParser()
+    settings.read(mimeapps)
+    defaults = settings['Default Applications']
+    assert defaults['inode/directory'] == 'org.kde.dolphin.desktop;'
+    assert defaults['text/html'] == 'google-chrome.desktop;'
+    assert settings['Added Associations']['inode/directory'] == 'folio.desktop;'
+    stable = command(args)
+    assert re.search(r'changed=0\b', stable), stable
+
+
 def verify_hyprland_reload(work):
     """Hyprland reload handler and session context after Snapper preflight."""
     hyprland_fixture = work / 'hyprland'
@@ -1405,6 +1431,7 @@ def verify_omarchy_plugins(work):
 
 GROUPS = {
     'config': verify_config,
+    'file-manager': verify_file_manager,
     'bindings': verify_bindings,
     'keyboard': verify_keyboard,
     'wallpapers': verify_wallpapers,

@@ -258,6 +258,10 @@ Preflight checks the Omarchy CLI, required files, and configuration entry points
 Releases that provide those capabilities pass preflight regardless of their
 version number.
 
+The Omarchy profile sets Dolphin as the default for `inode/directory` in
+`~/.config/mimeapps.list`. Omarchy commands that launch Folio directly, such
+as `omarchy launch files`, continue to use Folio.
+
 The Omarchy profile installs [Omarchy Session Restore](https://github.com/harryxu/omarchy-resume)
 on x86_64 and aarch64. It skips existing setups, including Cargo installations.
 On first install it downloads the latest stable release using the upstream
@@ -489,6 +493,7 @@ python3 tests/verify.py bindings keyboard
 | Omarchy keybindings or floating-window overrides | `bindings` |
 | Omarchy keyboard mappings or device overrides | `keyboard` |
 | Omarchy autostart template | `autostart` |
+| Omarchy default file manager | `file-manager` |
 | Omarchy Shell preferences, wallpapers, app theme protection, or plugin installation | `shell`, `wallpapers`, `app-themes`, or `omarchy-plugins`, respectively |
 | Hyprland reload handler or Snapper preflight | `hyprland-reload` |
 | Snapper bootloader detection or T2 LUKS keyboard drop-in | `snapper` or `t2-keyboard`, respectively |

@@ -1,0 +1,10 @@
+---
+- name: Open directories with Dolphin by default
+  community.general.ini_file:
+    path: "{{ target_home }}/.config/mimeapps.list"
+    section: Default Applications
+    option: inode/directory
+    value: org.kde.dolphin.desktop;
+    no_extra_spaces: true
+    backup: true
+    mode: '0644'

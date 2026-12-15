@@ -50,6 +50,9 @@
         - omarchy/extensions
         - omarchy/hooks
 
+    - name: Configure the default file manager
+      ansible.builtin.import_tasks: default_file_manager.yml
+
     - name: Install missing user-owned plugins
       ansible.builtin.include_tasks: plugins.yml
 
