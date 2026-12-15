@@ -39,6 +39,14 @@ def verify_hyprland_reload(work):
     hyprctl.write_text('''#!/bin/sh
 [ "$HYPRLAND_INSTANCE_SIGNATURE" = fixture-instance ] || exit 1
 printf '%s\\n' "$1" >> "$HYPRLAND_TEST_LOG"
+if [ "$1" = configerrors ]; then
+  case "$FIXTURE_ERRORS" in
+    transient) [ "$(wc -l < "$HYPRLAND_TEST_LOG")" -gt 2 ] && exit 0 ;;
+    persistent) ;;
+    *) exit 0 ;;
+  esac
+  echo 'helpers.lua:192: hl.bind: mouse is exclusive'
+fi
 ''')
     hyprctl.chmod(0o755)
     hyprland_log = hyprland_fixture / 'commands'
@@ -75,9 +83,16 @@ printf '%s\\n' "$1" >> "$HYPRLAND_TEST_LOG"
   handlers:
     - ansible.builtin.import_tasks: "{ROOT / 'handlers/main.yml'}"
 """)
-    command(['env', '-u', 'HYPRLAND_INSTANCE_SIGNATURE', 'ansible-playbook',
-             str(hyprland_play), '-i', 'localhost,', '-c', 'local', '-e', 'ansible_become=false'])
-    assert hyprland_log.read_text().splitlines() == ['reload', 'configerrors']
+    for scenario, checks in [('clean', 1), ('transient', 2), ('persistent', 3)]:
+        hyprland_log.write_text('')
+        result = subprocess.run(
+            ['env', '-u', 'HYPRLAND_INSTANCE_SIGNATURE', 'ansible-playbook',
+             str(hyprland_play), '-i', 'localhost,', '-c', 'local', '-e', 'ansible_become=false'],
+            cwd=ROOT, env=ENV | {'FIXTURE_ERRORS': scenario}, text=True, capture_output=True)
+        assert (result.returncode != 0) == (scenario == 'persistent'), result.stdout + result.stderr
+        assert hyprland_log.read_text().splitlines() == ['reload'] + ['configerrors'] * checks
+        if scenario == 'persistent':
+            assert 'hl.bind: mouse is exclusive' in result.stdout + result.stderr
 
 
 def verify_snapper(work):
@@ -383,13 +398,32 @@ def verify_bindings(work):
             bindings_runner = work / 'bindings-runner.lua'
             bindings_runner.write_text('''
 local bindings = {}
-local function bind(key, description, action)
-  bindings[key] = { description = description, action = action }
+local function bind(key, description, action, options)
+  bindings[key] = { description = description, action = action, options = options }
 end
-o = { bind = bind, rebind = bind }
+local terminal
+o = { bind = bind, rebind = bind, window = function(class, rule)
+  if rule.tag == "+terminal" then terminal = class end
+end }
 hl = { unbind = function() end, dsp = { window = { float = function() end } } }
 package.path = arg[1] .. '/.config/?.lua;' .. package.path
 dofile(arg[1] .. '/.config/hypr/bindings.lua')
+assert(terminal == [[dev\\.shuv\\.rex-rune]])
+local active = { class = 'dev.shuv.rex-rune' }
+hl.get_active_window = function() return active end
+for _, key in ipairs({'SUPER + T', 'SUPER + W', 'SUPER + SHIFT + code:34', 'SUPER + SHIFT + code:35'}) do
+  assert(bindings[key].options.auto_consuming and bindings[key].action().ok == false)
+end
+local sent
+hl.dsp.send_key_state = function(event) return event end
+hl.dispatch = function(event) sent = event end
+hl.timer = function(callback) callback() end
+active.class = 'google-chrome'
+bindings['SUPER + T'].action()
+assert(sent.mods == 'CTRL' and sent.key == 'T')
+active.class = 'com.mitchellh.ghostty'
+bindings['SUPER + T'].action()
+assert(sent.mods == 'CTRL SHIFT' and sent.key == 'T')
 assert(bindings['SUPER + R'].description == 'Reload browser tab')
 assert(bindings['SUPER + F'].description == 'Local find')
 assert(bindings['SUPER + e'].action == arg[2])
@@ -702,7 +736,8 @@ case "$*" in
     [[ -e "$package" ]] && cat "$package"
     ;;
   '--sync --info rex-linux/rex-rune-bin')
-    [[ -e "$db" && $(pacman-conf --config "$config" --repo-list) == *rex-linux ]]
+    [[ $(pacman-conf --config "$config" --repo-list) == *rex-linux ]] || exit 2
+    [[ -e "$db" ]]
     ;;
   '--sync --refresh')
     [[ $(pacman-conf --config "$config" --repo-list) == rex-linux ]]
@@ -750,6 +785,7 @@ touch -- {shlex.quote(str(linger_dir / USER))}
     deploy = dict(
         desktop_profile='omarchy',
         verify_rex=True,
+        ansible_facts={'system': 'Linux'},
         target_uid='999999',
         rex_binary_path=str(rex_binary),
         rex_socket_unit_path=str(rex_socket),
@@ -798,14 +834,33 @@ EOF
     assert pacman_conf.read_text().count('[rex-linux]') == 1
     assert rune_package.read_text().splitlines() == ['rex-rune-bin']
 
+    shortcuts = home / '.config/rex-rune/shortcuts.json'
+    bindings = json.loads(shortcuts.read_text())['shortcuts']
+    assert len(bindings) == 6
+    assert {item['keys']: item['action'] for item in bindings} == {
+        'super+t': 'client.tab.new',
+        'super+shift+[BracketRight]': 'client.tab.next',
+        'super+shift+[BracketLeft]': 'client.tab.previous',
+        'super+w': 'client.tab.close',
+        'super+c': 'pane.copy',
+        'super+v': 'pane.paste',
+    }
+
     installer.unlink()
     rune_key.unlink()
     assert re.search(r'changed=0\b', run(deploy)), 'Rex setup is not idempotent'
+    custom = {'keys': 'alt+t', 'action': None}
+    legacy = [dict(item, keys=item['keys'].replace('super+', 'alt+')) for item in bindings]
+    shortcuts.write_text(json.dumps([*legacy, custom, {'keys': 'super+t', 'action': None}]))
     rune_package.unlink()
     run(deploy)
+    assert json.loads(shortcuts.read_text())['shortcuts'] == [custom, *bindings]
     assert rune_package.read_text().splitlines() == ['rex-rune-bin']
     rune_package.write_text('rex-linux-bin\n')
     assert re.search(r'changed=0\b', run(deploy)), 'Previous Rex Rune package was replaced'
+    shortcuts.unlink()
+    run(dict(deploy, ansible_facts={'system': 'Darwin'}))
+    assert not shortcuts.exists()
     assert downloads.read_text().splitlines() == ['downloaded', 'downloaded']
     assert loginctl_calls.read_text().splitlines() == ['called']
 

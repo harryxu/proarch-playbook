@@ -130,24 +130,25 @@
     # Normal pacman upgrades replace the previous package name.
     - "'rex-linux-bin' not in rex_rune_installed_packages.stdout_lines"
   block:
+    - name: List configured Pacman repositories
+      ansible.builtin.command:
+        argv: [pacman-conf, --config, "{{ rex_rune_config }}", --repo-list]
+      register: rex_rune_repositories
+      changed_when: false
+      check_mode: false
+
     - name: Check whether the signed Rex Rune package is available
       ansible.builtin.command:
         argv: [pacman, --config, "{{ rex_rune_config }}", --sync, --info, rex-linux/rex-rune-bin]
+      when: "'rex-linux' in rex_rune_repositories.stdout_lines"
       register: rex_rune_package
       changed_when: false
       failed_when: rex_rune_package.rc not in [0, 1]
       check_mode: false
 
     - name: Bootstrap the Rex Rune repository when the package is unavailable
-      when: rex_rune_package.rc != 0
+      when: rex_rune_package is skipped or rex_rune_package.rc != 0
       block:
-        - name: List configured Pacman repositories
-          ansible.builtin.command:
-            argv: [pacman-conf, --config, "{{ rex_rune_config }}", --repo-list]
-          register: rex_rune_repositories
-          changed_when: false
-          check_mode: false
-
         - name: Trust the verified archive key and sync only the Rex Rune repository
           ansible.builtin.command:
             argv:
@@ -199,4 +200,50 @@
         name: rex-linux/rex-rune-bin
         state: present
         config: "{{ rex_rune_pacman_conf_path | default(omit) }}"
-      when: not ansible_check_mode or rex_rune_package.rc == 0
+      when: not ansible_check_mode or rex_rune_package.rc | default(1) == 0
+
+- name: Configure Ghostty-style Rex Rune shortcuts on Linux
+  when: ansible_facts.system == 'Linux'
+  become: true
+  become_user: "{{ target_user }}"
+  vars:
+    rune_dir: "{{ target_home }}/.config/rex-rune"
+    rune_bindings:
+      - { keys: 'super+t', action: client.tab.new }
+      - { keys: 'super+shift+[BracketRight]', action: client.tab.next }
+      - { keys: 'super+shift+[BracketLeft]', action: client.tab.previous }
+      - { keys: 'super+w', action: client.tab.close }
+      - { keys: 'super+c', action: pane.copy }
+      - { keys: 'super+v', action: pane.paste }
+  block:
+    - name: Ensure the Rex Rune configuration directory exists
+      ansible.builtin.file:
+        path: "{{ rune_dir }}"
+        state: directory
+
+    - name: Check for existing Rex Rune shortcuts
+      ansible.builtin.stat:
+        path: "{{ rune_dir }}/shortcuts.json"
+      register: rune_file
+
+    - name: Read existing Rex Rune shortcuts
+      ansible.builtin.slurp:
+        src: "{{ rune_dir }}/shortcuts.json"
+      register: rune_existing
+      when: rune_file.stat.exists
+
+    - name: Merge shortcuts while preserving unrelated bindings
+      vars:
+        # Rune accepts both a bare array and an object with a shortcuts array.
+        raw: "{{ rune_existing.content | default('') | b64decode | trim | default('{}', true) | from_json }}"
+        config: "{{ raw if raw is mapping else {'shortcuts': raw} }}"
+        # Remove only exact matches for the previous Alt bindings.
+        legacy_bindings: "{{ rune_bindings | to_json | replace('super+', 'alt+') | from_json }}"
+        retained: >-
+          {{ config.shortcuts | default([])
+             | reject('in', legacy_bindings)
+             | rejectattr('keys', 'in', rune_bindings | map(attribute='keys') | list) | list }}
+      ansible.builtin.copy:
+        dest: "{{ rune_dir }}/shortcuts.json"
+        content: "{{ config | combine({'shortcuts': retained + rune_bindings}) | to_nice_json(indent=2) }}\n"
+        mode: '0644'

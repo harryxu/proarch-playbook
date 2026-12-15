@@ -168,40 +168,33 @@ o.rebind("SUPER + S", "Save", function()
   end, { timeout = 50, type = "oneshot" })
 end)
 
--- Replace Super+W (close window) with Ctrl+W in the focused application.
-o.rebind("SUPER + W", "Close tab", function()
-  hl.dispatch(hl.dsp.send_key_state({ mods = "CTRL", key = "W", state = "down" }))
-  hl.timer(function()
-    hl.dispatch(hl.dsp.send_key_state({ mods = "CTRL", key = "W", state = "up" }))
-  end, { timeout = 50, type = "oneshot" })
-end)
+-- Omarchy forwards Super+C/V as Ctrl+Shift+C/V for tagged terminals.
+local rune_class = "dev.shuv.rex-rune"
+o.window([[dev\.shuv\.rex-rune]], { tag = "+terminal" })
 
--- Move floating/tiling to Alt (Option)+F and use Super+T for a new tab.
-o.bind("ALT + F", "Toggle window floating/tiling", hl.dsp.window.float({ action = "toggle" }))
-o.rebind("SUPER + T", "New tab", function()
-  local active = hl.get_active_window()
-  if not active then return end
-
-  -- Chrome uses Ctrl+T; Ctrl+Shift+T would reopen a closed tab there.
-  local mods = active.class == "com.mitchellh.ghostty" and "CTRL SHIFT" or "CTRL"
-  hl.dispatch(hl.dsp.send_key_state({ mods = mods, key = "T", state = "down" }))
-  hl.timer(function()
-    hl.dispatch(hl.dsp.send_key_state({ mods = mods, key = "T", state = "up" }))
-  end, { timeout = 50, type = "oneshot" })
-end)
-
--- Use the physical bracket keys to switch tabs in the focused application.
-local function switch_tab(key)
+-- Let Rune receive its own Super shortcuts, including close-tab on split tabs.
+local function tab_shortcut(key)
   return function()
-    hl.dispatch(hl.dsp.send_key_state({ mods = "CTRL", key = key, state = "down" }))
+    local active = hl.get_active_window()
+    if not active or active.class == rune_class then
+      return { ok = false }
+    end
+
+    -- Chrome uses Ctrl+T. Ctrl+Shift+T would reopen a closed tab there.
+    local ghostty_new_tab = key == "T" and active.class == "com.mitchellh.ghostty"
+    local mods = ghostty_new_tab and "CTRL SHIFT" or "CTRL"
+    hl.dispatch(hl.dsp.send_key_state({ mods = mods, key = key, state = "down" }))
     hl.timer(function()
-      hl.dispatch(hl.dsp.send_key_state({ mods = "CTRL", key = key, state = "up" }))
+      hl.dispatch(hl.dsp.send_key_state({ mods = mods, key = key, state = "up" }))
     end, { timeout = 50, type = "oneshot" })
   end
 end
 
-o.bind("SUPER + SHIFT + code:34", "Previous tab", switch_tab("Prior"))
-o.bind("SUPER + SHIFT + code:35", "Next tab", switch_tab("Next"))
+o.rebind("SUPER + W", "Close tab", tab_shortcut("W"), { auto_consuming = true })
+o.bind("ALT + F", "Toggle window floating/tiling", hl.dsp.window.float({ action = "toggle" }))
+o.rebind("SUPER + T", "New tab", tab_shortcut("T"), { auto_consuming = true })
+o.bind("SUPER + SHIFT + code:34", "Previous tab", tab_shortcut("Prior"), { auto_consuming = true })
+o.bind("SUPER + SHIFT + code:35", "Next tab", tab_shortcut("Next"), { auto_consuming = true })
 
 -- Forward Super+Z as Ctrl+Z in the focused application.
 o.bind("SUPER + Z", "Undo", function()

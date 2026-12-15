@@ -17,8 +17,9 @@
     XDG_RUNTIME_DIR: "/run/user/{{ target_uid }}"
   register: hyprland_config_errors
   changed_when: false
-
-- name: Require an error-free Hyprland configuration
-  ansible.builtin.assert:
-    that: hyprland_config_errors.stdout | trim in ['', 'ok']
-    fail_msg: "{{ hyprland_config_errors.stdout }}"
+  # Recheck transient diagnostics without triggering another reload.
+  retries: 2
+  delay: 1
+  until:
+    - hyprland_config_errors.rc == 0
+    - hyprland_config_errors.stdout | trim in ['', 'ok']
