@@ -148,6 +148,20 @@ Rex Rune desktop client through its [signed Pacman repository](https://github.co
 Use `--tags rex` to apply these tasks on their own, or set
 `feature_overrides.rex: false` in `config.yml` to skip both.
 
+Bluetooth configuration runs by default on both profiles without a switch in
+`config.yml`. Old `bluetooth` entries in `feature_overrides` are accepted and
+ignored. [tasks/bluetooth.yml](tasks/bluetooth.yml) installs `bluez` and
+`bluez-utils`, sets `ReconnectUUIDs=` under `[Policy]` in
+`/etc/bluetooth/main.conf` (with a backup), and enables and starts
+`bluetooth.service`. When `main.conf` changes, the `Restart bluetooth service`
+handler in [handlers/main.yml](handlers/main.yml) restarts the service.
+
+Leaving `ReconnectUUIDs=` empty stops BlueZ from reconnecting audio profiles
+(HSP, HFP, A2DP) on boot or resume, so headphones such as AirPods stay on your
+phone until you connect them manually. Bluetooth keyboards and mice are
+unaffected because HID is not in the default `ReconnectUUIDs` list. Run these
+tasks on their own with `--tags bluetooth`.
+
 Snapper is enabled by default for both profiles and requires a Btrfs root
 filesystem with GRUB or Limine. Set `feature_overrides.snapper: false` in
 `config.yml` to skip Snapper on hosts without a compatible setup. The playbook
@@ -454,6 +468,7 @@ profiles/                KDE and Omarchy defaults
 vars/packages.yml        shared package choices
 tasks/configuration.yml  config loading, merging and selection validation
 tasks/preflight.yml      user, platform and desktop capability checks
+tasks/bluetooth.yml      Bluetooth packages, service and reconnection policy
 tasks/common/            packages, services, dotconfig and input components
 tasks/desktop/           desktop-specific preferences and integrations
 tasks/features/          optional integrations
@@ -462,7 +477,7 @@ templates/omarchy/       personal autostart and Hyprland input settings
 handlers/                change-triggered session updates
 ```
 
-Use `--tags common`, `--tags dotconfig`, `--tags rex`, `--tags desktop`, or `--tags features`
+Use `--tags common`, `--tags bluetooth`, `--tags dotconfig`, `--tags rex`, `--tags desktop`, or `--tags features`
 after initial provisioning. Read-only selection and prerequisite checks always
 run. All host customization belongs in `config.yml`: select built-in integrations
 with `feature_overrides` and add software with `extra_packages` or
