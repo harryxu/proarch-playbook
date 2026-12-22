@@ -13,7 +13,6 @@ feature_defaults:
   input_method: true
   rime_ice: true
   vicinae: true
-  bluetooth: false
   snapper: true
   keybindings: false
   apfs_automount: false

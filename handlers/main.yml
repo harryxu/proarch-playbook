@@ -29,6 +29,11 @@
   ansible.builtin.systemd_service:
     daemon_reload: true
   become: true
+- name: Restart bluetooth service
+  ansible.builtin.systemd_service:
+    name: bluetooth.service
+    state: restarted
+  become: true
 - name: Rescan Omarchy plugins
   ansible.builtin.command: omarchy-shell shell rescanPlugins
   become: true

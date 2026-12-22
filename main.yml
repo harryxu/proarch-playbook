@@ -48,6 +48,10 @@
       when: features.input_method
       tags: [common, input_method]
 
+    - name: Configure Bluetooth
+      ansible.builtin.import_tasks: tasks/bluetooth.yml
+      tags: [common, bluetooth]
+
     - name: Configure the selected desktop
       ansible.builtin.include_tasks:
         file: "tasks/desktop/{{ desktop_profile }}/main.yml"

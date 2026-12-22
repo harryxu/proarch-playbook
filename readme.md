@@ -111,7 +111,6 @@ desktop_profile: omarchy
 target_user: harry
 feature_overrides:
   docker: true
-  bluetooth: false
   keybindings: false
 extra_packages: []
 extra_aur_packages: []
@@ -128,7 +127,7 @@ omarchy_overrides:
 | Fcitx5 / Rime components | Enabled | Enabled |
 | Rime Ice personal preference | Enabled | Enabled |
 | Standalone Vicinae service | Enabled | Disabled; Omarchy supplies its launcher |
-| Bluetooth configuration | Opt-in | Opt-in; existing Omarchy services remain intact |
+| Bluetooth configuration | Enabled | Enabled |
 | Snapper snapshots on Btrfs | Enabled with GRUB or Limine | Enabled with GRUB or Limine |
 | KDE xremap integration | Opt-in | Unsupported; use Hyprland integration |
 | USB APFS automount | Unsupported by this playbook | Opt-in, read-only |

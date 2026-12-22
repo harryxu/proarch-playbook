@@ -241,6 +241,7 @@ def verify_config(work):
         assert data['features']['apfs_automount'] is False
         assert 't2_luks_keyboard_workaround' not in data['features']
         assert 't2_usb_hotplug' not in data['features']
+        assert 'bluetooth' not in data['features']
 
     # A copied example is the only host configuration needed for either profile.
     example_host = work / 'example-config.yml'
@@ -279,11 +280,13 @@ def verify_config(work):
     assert json.loads((work / 'result.json').read_text())['features']['rex'] is False
     run(dict(desktop_profile='omarchy',
              feature_overrides={'apfs_automount': True, 't2_usb_hotplug': False,
-                                'cliphist': True, 't2_luks_keyboard_workaround': True}))
+                                'cliphist': True, 't2_luks_keyboard_workaround': True,
+                                'bluetooth': False}))
     storage_features = json.loads((work / 'result.json').read_text())['features']
     assert storage_features['apfs_automount'] and 't2_usb_hotplug' not in storage_features
     assert 'cliphist' not in storage_features
     assert 't2_luks_keyboard_workaround' not in storage_features
+    assert 'bluetooth' not in storage_features
     output = run(dict(desktop_profile='kde', feature_overrides={'apfs_automount': True}),
                  success=False)
     assert 'APFS automount uses the Omarchy desktop session' in output

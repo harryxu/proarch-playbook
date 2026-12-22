@@ -19,7 +19,7 @@
 - name: Validate host overrides and resolve feature switches
   vars:
     # Accept older host configuration files after removing feature switches.
-    retired_features: [t2_usb_hotplug, cliphist, t2_luks_keyboard_workaround]
+    retired_features: [t2_usb_hotplug, cliphist, t2_luks_keyboard_workaround, bluetooth]
   block:
     - name: Check host override keys and types
       ansible.builtin.assert:
