@@ -133,7 +133,6 @@ omarchy_overrides:
 | KDE xremap integration | Opt-in | Unsupported; use Hyprland integration |
 | USB APFS automount | Unsupported by this playbook | Opt-in, read-only |
 | Intel Titan Ridge USB hotplug workaround on matching T2 Macs | Automatic | Automatic |
-| [T2 MacBook keyboard at LUKS unlock](docs/omarchy-t2-luks-keyboard.md) | Unsupported by this playbook | Opt-in workaround for affected hosts |
 
 `false` skips a feature; it does not remove existing packages or undo earlier
 configuration. Before reusing a home previously configured by the old playbook,
@@ -498,7 +497,7 @@ python3 tests/verify.py bindings keyboard
 | Omarchy default file manager | `file-manager` |
 | Omarchy Shell preferences, wallpapers, app theme protection, or plugin installation | `shell`, `wallpapers`, `app-themes`, or `omarchy-plugins`, respectively |
 | Hyprland reload handler or Snapper preflight | `hyprland-reload` |
-| Snapper bootloader detection or T2 LUKS keyboard drop-in | `snapper` or `t2-keyboard`, respectively |
+| Snapper bootloader detection | `snapper` |
 | KDE theme sources or xremap | `kde-themes` or `xremap`, respectively |
 | Dotconfig, SDDM autologin, or systemd user services | `dotconfig`, `sddm`, or `user-service`, respectively |
 | Personal Rex server, lingering and socket enablement, or Rex Rune installation | `rex` |

@@ -19,7 +19,7 @@
 - name: Validate host overrides and resolve feature switches
   vars:
     # Accept older host configuration files after removing feature switches.
-    retired_features: [t2_usb_hotplug, cliphist]
+    retired_features: [t2_usb_hotplug, cliphist, t2_luks_keyboard_workaround]
   block:
     - name: Check host override keys and types
       ansible.builtin.assert:
@@ -76,9 +76,7 @@
       - features.values() | reject('boolean') | list | length == 0
       - not features.keybindings or desktop_profile == 'kde'
       - not features.apfs_automount or desktop_profile == 'omarchy'
-      - not features.t2_luks_keyboard_workaround or desktop_profile == 'omarchy'
       - not features.rime_ice or features.input_method
     fail_msg: >-
       Use YAML true/false for feature switches. Legacy xremap supports KDE only.
       APFS automount uses the Omarchy desktop session.
-      The T2 LUKS keyboard workaround supports Omarchy only.

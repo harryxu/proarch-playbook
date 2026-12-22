@@ -17,7 +17,6 @@ feature_defaults:
   snapper: true
   keybindings: false
   apfs_automount: false
-  t2_luks_keyboard_workaround: false
 feature_overrides: {}
 snapper_bootloader: auto
 extra_packages: []

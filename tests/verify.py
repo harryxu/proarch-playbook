@@ -239,7 +239,7 @@ def verify_config(work):
         assert 'cliphist' not in data['features']
         assert data['features']['vicinae'] is True
         assert data['features']['apfs_automount'] is False
-        assert data['features']['t2_luks_keyboard_workaround'] is False
+        assert 't2_luks_keyboard_workaround' not in data['features']
         assert 't2_usb_hotplug' not in data['features']
 
     # A copied example is the only host configuration needed for either profile.
@@ -278,18 +278,15 @@ def verify_config(work):
     run(dict(desktop_profile='omarchy', feature_overrides={'rex': False}))
     assert json.loads((work / 'result.json').read_text())['features']['rex'] is False
     run(dict(desktop_profile='omarchy',
-             feature_overrides={'apfs_automount': True, 't2_usb_hotplug': False, 'cliphist': True}))
+             feature_overrides={'apfs_automount': True, 't2_usb_hotplug': False,
+                                'cliphist': True, 't2_luks_keyboard_workaround': True}))
     storage_features = json.loads((work / 'result.json').read_text())['features']
     assert storage_features['apfs_automount'] and 't2_usb_hotplug' not in storage_features
     assert 'cliphist' not in storage_features
+    assert 't2_luks_keyboard_workaround' not in storage_features
     output = run(dict(desktop_profile='kde', feature_overrides={'apfs_automount': True}),
                  success=False)
     assert 'APFS automount uses the Omarchy desktop session' in output
-    run(dict(desktop_profile='omarchy', feature_overrides={'t2_luks_keyboard_workaround': True}))
-    assert json.loads((work / 'result.json').read_text())['features']['t2_luks_keyboard_workaround']
-    output = run(dict(desktop_profile='kde',
-                      feature_overrides={'t2_luks_keyboard_workaround': True}), success=False)
-    assert 'T2 LUKS keyboard workaround supports Omarchy only' in output
 
 
 def verify_sddm(work):
@@ -324,40 +321,6 @@ def verify_sddm(work):
             assert effective_login['Autologin']['Session'] == expected_session
         if has_drop_in:
             assert sddm_drop_in.read_text() == native_login
-
-
-def verify_t2_keyboard(work):
-    """T2 LUKS keyboard module filter and late drop-in."""
-    # The legacy installer filter drops every listed module for every kernel.
-    # The late drop-in must restore just the optional T2 driver.
-    t2_filter = work / 'zz-omarchy-kernel-modules.conf'
-    t2_filter.write_text("""_omarchy_absent=(t2bce_vhci thunderbolt)
-_omarchy_kept=()
-for _omarchy_module in "${MODULES[@]}"; do
-  [[ " ${_omarchy_absent[*]} " == *" $_omarchy_module "* ]] || _omarchy_kept+=("$_omarchy_module")
-done
-MODULES=("${_omarchy_kept[@]}")
-unset _omarchy_absent _omarchy_kept _omarchy_module
-""")
-    t2_workaround = ROOT / 'files/omarchy/zz-proarch-t2-luks-keyboard.conf'
-    assert command(['env', 'LC_ALL=C.UTF-8', 'sort', '-Vu'],
-                   input=f'{t2_workaround.name}\n{t2_filter.name}\n').splitlines() == [
-                       t2_filter.name, t2_workaround.name]
-    source_t2_configs = """MODULES=("$3" usbhid thunderbolt)
-source "$1"
-if [[ -n $2 ]]; then
-  source "$2"
-  source "$2"
-fi
-printf '%s\n' "${MODULES[@]}"
-"""
-    for module, drop_in, expected_modules in [
-        ('t2bce_vhci', '', ['usbhid']),
-        ('t2bce_vhci', str(t2_workaround), ['usbhid', 't2bce_vhci?']),
-        ('t2bce_vhci?', str(t2_workaround), ['t2bce_vhci?', 'usbhid']),
-    ]:
-        assert command(['bash', '-ec', source_t2_configs, 'fixture', str(t2_filter),
-                        drop_in, module]).splitlines() == expected_modules
 
 
 def verify_bindings(work):
@@ -1453,7 +1416,6 @@ GROUPS = {
     'rex': verify_rex,
     'user-service': verify_user_service,
     'snapper': verify_snapper,
-    't2-keyboard': verify_t2_keyboard,
 }
 
 
